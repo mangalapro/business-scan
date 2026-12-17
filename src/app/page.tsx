@@ -1,101 +1,55 @@
-import Image from "next/image";
+import Link from "next/link";
+import { getCategories, listBusinesses, tierRank } from "@/lib/data";
+import { BizCard, CategorySelect } from "@/components/ui";
+import { openNow } from "@/lib/util";
 
-export default function Home() {
+export const dynamic = "force-dynamic";
+
+type SP = { cat?: string; q?: string; open?: string; top?: string; sort?: string };
+
+export default async function Explore({ searchParams }: { searchParams: SP }) {
+  const [cats, all] = await Promise.all([getCategories(), listBusinesses({ category: searchParams.cat, q: searchParams.q })]);
+  let list = all;
+  if (searchParams.open) list = list.filter((b) => openNow(b.hours).open);
+  if (searchParams.top) list = list.filter((b) => b.stats.review_count > 0 && Number(b.stats.avg_stars) >= 4);
+  const sort = searchParams.sort || "best";
+  list = [...list].sort((a, b) =>
+    sort === "reviews" ? b.stats.review_count - a.stats.review_count
+      : tierRank(b.stats.sponsor_tier) - tierRank(a.stats.sponsor_tier) || b.stats.score - a.stats.score);
+  const catName = cats.find((c) => c.slug === searchParams.cat)?.name;
+  const toggle = (k: keyof SP, v: string) => {
+    const p = new URLSearchParams(Object.entries(searchParams).filter(([, x]) => x) as [string, string][]);
+    if (p.get(k) === v) p.delete(k); else p.set(k, v);
+    return `/?${p.toString()}`;
+  };
+  const chip = (on: boolean) => `rounded-full border px-4 py-2 text-sm font-semibold ${on ? "border-ink bg-ink text-white" : "border-[#D6D3C8] bg-white"}`;
+
   return (
-    <div className="grid grid-rows-[20px_1fr_20px] items-center justify-items-center min-h-screen p-8 pb-20 gap-16 sm:p-20 font-[family-name:var(--font-geist-sans)]">
-      <main className="flex flex-col gap-8 row-start-2 items-center sm:items-start">
-        <Image
-          className="dark:invert"
-          src="https://nextjs.org/icons/next.svg"
-          alt="Next.js logo"
-          width={180}
-          height={38}
-          priority
-        />
-        <ol className="list-inside list-decimal text-sm text-center sm:text-left font-[family-name:var(--font-geist-mono)]">
-          <li className="mb-2">
-            Get started by editing{" "}
-            <code className="bg-black/[.05] dark:bg-white/[.06] px-1 py-0.5 rounded font-semibold">
-              src/app/page.tsx
-            </code>
-            .
-          </li>
-          <li>Save and see your changes instantly.</li>
-        </ol>
-
-        <div className="flex gap-4 items-center flex-col sm:flex-row">
-          <a
-            className="rounded-full border border-solid border-transparent transition-colors flex items-center justify-center bg-foreground text-background gap-2 hover:bg-[#383838] dark:hover:bg-[#ccc] text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="https://nextjs.org/icons/vercel.svg"
-              alt="Vercel logomark"
-              width={20}
-              height={20}
-            />
-            Deploy now
-          </a>
-          <a
-            className="rounded-full border border-solid border-black/[.08] dark:border-white/[.145] transition-colors flex items-center justify-center hover:bg-[#f2f2f2] dark:hover:bg-[#1a1a1a] hover:border-transparent text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5 sm:min-w-44"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Read our docs
-          </a>
+    <div className="mx-auto max-w-[1320px] px-5 pb-16 pt-6">
+      <form className="mb-4 flex flex-wrap items-center gap-2.5">
+        <h1 className="mr-3 font-display text-2xl font-bold">{searchParams.q ? `Results for “${searchParams.q}”` : `${catName || "Best businesses"} in Long Beach, CA`}</h1>
+        {searchParams.q && <input type="hidden" name="q" value={searchParams.q} />}
+        <div className="w-60"><CategorySelect categories={cats} value={searchParams.cat} /></div>
+        <Link href={toggle("open", "1")} className={chip(!!searchParams.open)}>Open now</Link>
+        <Link href={toggle("top", "1")} className={chip(!!searchParams.top)}>4★ &amp; up</Link>
+        <Link href={toggle("sort", "best")} className={chip(sort === "best")}>Best match</Link>
+        <Link href={toggle("sort", "reviews")} className={chip(sort === "reviews")}>Most reviewed</Link>
+      </form>
+      <div className="flex flex-wrap items-start gap-6">
+        <div className="flex min-w-0 flex-[999_1_560px] flex-col gap-3.5">
+          {list.length === 0 && (
+            <div className="card border-dashed p-8 text-center text-muted">
+              No businesses match yet. <Link href="/dashboard" className="font-semibold text-rust underline">List your business free</Link>.
+            </div>
+          )}
+          {list.map((b, i) => <BizCard key={b.id} b={b} num={i + 1} />)}
+          <p className="text-xs text-muted">Sponsored businesses are labeled. Paying never changes ratings, reviews or the Business Scan score.</p>
         </div>
-      </main>
-      <footer className="row-start-3 flex gap-6 flex-wrap items-center justify-center">
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="https://nextjs.org/icons/file.svg"
-            alt="File icon"
-            width={16}
-            height={16}
-          />
-          Learn
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="https://nextjs.org/icons/window.svg"
-            alt="Window icon"
-            width={16}
-            height={16}
-          />
-          Examples
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="https://nextjs.org/icons/globe.svg"
-            alt="Globe icon"
-            width={16}
-            height={16}
-          />
-          Go to nextjs.org →
-        </a>
-      </footer>
+        <aside className="pin min-w-0 flex-[1_1_360px]">
+          <iframe title="Map of Long Beach" className="h-[520px] w-full rounded-2xl border border-line" loading="lazy"
+            src={`https://maps.google.com/maps?q=${encodeURIComponent(`${catName || "businesses"} Long Beach CA`)}&z=12&output=embed`} />
+        </aside>
+      </div>
     </div>
   );
 }

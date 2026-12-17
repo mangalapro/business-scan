@@ -2,26 +2,19 @@
 @tailwind components;
 @tailwind utilities;
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+body { background: #F4F3EE; color: #17202A; }
+
+@layer components {
+  .card { @apply bg-white border border-line rounded-2xl; }
+  .btn { @apply inline-flex items-center justify-center rounded-full px-4 py-2 text-sm font-semibold transition; }
+  .btn-dark { @apply btn bg-ink text-white hover:bg-black; }
+  .btn-rust { @apply btn bg-rust text-white hover:opacity-90; }
+  .btn-light { @apply btn border border-[#D6D3C8] bg-white text-ink hover:bg-sand; }
+  .pill { @apply inline-flex items-center rounded-full px-2.5 py-1 text-xs font-bold; }
+  .input { @apply w-full rounded-xl border border-[#D6D3C8] bg-white px-3 py-2.5 text-[15px] outline-none focus:border-ink; }
+  .label { @apply mb-1 block text-sm font-semibold; }
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
-
-body {
-  color: var(--foreground);
-  background: var(--background);
-  font-family: Arial, Helvetica, sans-serif;
-}
-
-@layer utilities {
-  .text-balance {
-    text-wrap: balance;
-  }
+@media (min-width: 1024px) {
+  .pin { position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow-y: auto; }
 }

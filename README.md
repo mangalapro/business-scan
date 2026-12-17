@@ -1,36 +1,77 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Business Scan
 
-## Getting Started
+Local business network for Long Beach: profiles, feed, deals, side-by-side compare, Google Maps ranking scans, reviews, recommendations, bookings, messages and paid plans.
 
-First, run the development server:
+Built with Next.js 14 (App Router), Supabase (logins, database, file storage) and Stripe (payments).
 
+## Pages
+
+| Page | Address | What it does |
+|---|---|---|
+| Explore | `/` | Best businesses by type, open now, 4★ & up, most reviewed, map |
+| Feed | `/feed` | Share box on top; Browse + Top sponsors (left), posts (middle), Recommended for you (right) |
+| Deals | `/deals` | Deals, promotions and coupons; Get code; businesses post deals |
+| Compare | `/compare` | Up to 3 businesses side by side, leader in each row marked |
+| Ranking | `/ranking` | 49-point Google Maps scan, "how to rank higher" checklist, leaderboard |
+| Pricing | `/pricing` | Free, Growth $12/mo ($120/yr), Pro $50/mo ($500/yr), add-ons |
+| Business profile | `/biz/[slug]` | Photos, logo, license, hours, prices, booking, reviews, posts, SEO markup |
+| Dashboard | `/dashboard` | Owner: profile, hours, socials, logo, photos, license, prices, review replies, bookings, billing |
+| Messages | `/messages` | Customer ↔ business chat |
+| Sign in / up | `/login`, `/signup` | Email and password |
+
+Rules built in:
+- Sponsorship never changes ratings, reviews or the Business Scan score. Sponsored items are always labeled.
+- Nothing posts to social media automatically. Share only opens each network's own share page.
+- Only one Top sponsor per business type at a time.
+- Owners can't review or recommend their own business. Only the owner can reply to reviews.
+- Plans and sponsorships can only be changed by the Stripe webhook, never by users.
+
+## Set up (about 1 hour)
+
+### 1. Supabase (database and logins)
+1. In your Supabase project, open **SQL Editor**, paste all of `supabase/migrations/0001_init.sql`, and run it.
+2. **Authentication > URL Configuration**: set Site URL to your domain (for example `https://businessscan.com`) and add `https://YOUR-DOMAIN/auth/callback` to Redirect URLs.
+3. **Project Settings > API**: copy the Project URL, the `anon` key and the `service_role` key for step 3.
+4. To give yourself admin access later: in Table Editor > `profiles`, set `is_admin` to true on your row.
+
+### 2. Stripe (payments)
+1. **Products**: create these prices and copy each price ID (`price_...`):
+   - Growth: $12 monthly (recurring) and $120 yearly (recurring)
+   - Pro: $50 monthly (recurring) and $500 yearly (recurring)
+   - Boost a post: $80 one-time · Featured: $120 one-time · Top sponsor: $300 one-time · Extra ranking scan: $500 one-time
+2. **Developers > Webhooks**: add endpoint `https://YOUR-DOMAIN/api/stripe/webhook` with events `checkout.session.completed`, `customer.subscription.updated`, `customer.subscription.deleted`. Copy the signing secret.
+3. **Settings > Billing > Customer portal**: turn it on so businesses can change or cancel plans.
+4. Test everything in Stripe **test mode** first, then switch to live keys.
+
+### 3. Vercel (hosting)
+1. Import this GitHub repository in Vercel (Framework: Next.js).
+2. **Settings > Environment Variables**: add every name from `.env.example` with your real values. Don't commit real keys to GitHub.
+3. **Settings > Domains**: add your domain and follow Vercel's DNS steps at your domain registrar.
+4. Deploy.
+
+### 4. Ranking scans (optional, when ready)
+Scans use DataForSEO's Google Maps API (`src/lib/scan.ts`). Each scan is 49 lookups per phrase, paid per lookup. Sign up at dataforseo.com, check the current price per lookup against your plan prices, and add `DATAFORSEO_LOGIN` and `DATAFORSEO_PASSWORD` in Vercel. Until then, the Ranking page shows the checklist and leaderboard, and the scan button explains that scans are not switched on.
+
+Allowance: Free 1 scan ever, Growth 1 per 30 days, Pro 4 per 30 days, plus bought extra scans.
+
+## Before launch
+- Replace `[YOUR TERMS OF SERVICE]` and `[YOUR PRIVACY POLICY]` (`src/app/terms`, `src/app/privacy`) with text from a lawyer.
+- Set `SUPPORT_EMAIL` and Business Scan's own social links in `src/lib/site.ts`.
+- License checks are manual: review new rows in `business_licenses` and set `status` to `verified` after confirming with the issuing board.
+- Add your first real businesses (yours first). There is no fake sample data in the real site.
+
+## Run on your computer
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+cp .env.example .env.local   # then fill in values
+npm install
+npm run dev                  # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
-
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
-
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Code map
+- `supabase/migrations/0001_init.sql`: tables, score view, security rules, storage buckets
+- `src/app/actions.ts`: everything users do (post, review, deal, booking, message, scan)
+- `src/app/api/stripe/*`: checkout, billing portal, webhook
+- `src/lib/advice.ts`: "how to rank higher" recommendations
+- `src/lib/data.ts`: queries, "Recommended for you"
+- `src/lib/scan.ts`: Google Maps grid scan
+- `src/lib/plans.ts`: prices

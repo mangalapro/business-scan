@@ -1,0 +1,297 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { z } from "zod";
+import { supabaseServer, supabaseAdmin } from "@/lib/supabase/server";
+import { logActivity } from "@/lib/data";
+import { slugify, siteUrl } from "@/lib/util";
+import { runScan, scanConfigured } from "@/lib/scan";
+import { SCAN_ALLOWANCE } from "@/lib/plans";
+
+type Result = { ok: boolean; message: string };
+const fail = (message: string): Result => ({ ok: false, message });
+const ok = (message: string): Result => ({ ok: true, message });
+
+async function requireUser() {
+  const sb = supabaseServer();
+  const { data } = await sb.auth.getUser();
+  if (!data.user) redirect("/login");
+  return { sb, user: data.user };
+}
+
+async function categoryOfBusiness(businessId: string) {
+  const { data } = await supabaseServer().from("businesses").select("category_slug,slug").eq("id", businessId).single();
+  return data;
+}
+
+// ---------- Auth ----------
+export async function signUp(_: Result | null, fd: FormData): Promise<Result> {
+  const p = z.object({ email: z.string().email(), password: z.string().min(8), name: z.string().min(1).max(60) }).safeParse(Object.fromEntries(fd));
+  if (!p.success) return fail("Enter your name, a valid email and a password of 8 or more characters.");
+  const { error } = await supabaseServer().auth.signUp({
+    email: p.data.email, password: p.data.password,
+    options: { data: { display_name: p.data.name }, emailRedirectTo: `${siteUrl()}/auth/callback` },
+  });
+  if (error) return fail(error.message);
+  return ok("Check your email to confirm your account, then sign in.");
+}
+
+export async function signIn(_: Result | null, fd: FormData): Promise<Result> {
+  const { error } = await supabaseServer().auth.signInWithPassword({ email: String(fd.get("email")), password: String(fd.get("password")) });
+  if (error) return fail("Email or password is wrong.");
+  const next = String(fd.get("next") || "/");
+  redirect(next.startsWith("/") ? next : "/");
+}
+
+export async function signOut() {
+  await supabaseServer().auth.signOut();
+  redirect("/");
+}
+
+// ---------- Business profile ----------
+const DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
+
+function readHours(fd: FormData) {
+  const hours: Record<string, { open: string; close: string } | null> = {};
+  for (const d of DAYS) {
+    const closed = fd.get(`${d}_closed`) === "on";
+    const open = String(fd.get(`${d}_open`) || ""), close = String(fd.get(`${d}_close`) || "");
+    hours[d] = closed || !open || !close ? null : { open, close };
+  }
+  return hours;
+}
+
+const list = (v: FormDataEntryValue | null) => String(v || "").split(",").map((s) => s.trim()).filter(Boolean).slice(0, 20);
+
+export async function saveBusiness(_: Result | null, fd: FormData): Promise<Result> {
+  const { sb, user } = await requireUser();
+  const schema = z.object({
+    name: z.string().min(2).max(80), category_slug: z.string().min(2), description: z.string().max(1200),
+    phone: z.string().max(30).optional(), website: z.string().url().or(z.literal("")).optional(), email: z.string().email().or(z.literal("")).optional(),
+    street: z.string().max(120).optional(), zip: z.string().max(10).optional(), neighborhood: z.string().max(60).optional(),
+    price_level: z.coerce.number().int().min(1).max(3).optional(),
+  });
+  const p = schema.safeParse(Object.fromEntries(fd));
+  if (!p.success) return fail("Check the form: " + p.error.issues.map((i) => i.path.join(".")).join(", "));
+  const socials: Record<string, string> = {};
+  for (const k of ["facebook", "instagram", "tiktok", "youtube", "x", "linkedin", "google", "yelp", "nextdoor"]) {
+    const v = String(fd.get(`social_${k}`) || "").trim();
+    if (v.startsWith("https://")) socials[k] = v;
+  }
+  const row = {
+    ...p.data, website: p.data.website || null, email: p.data.email || null,
+    languages: list(fd.get("languages")).length ? list(fd.get("languages")) : ["English"],
+    services: list(fd.get("services")), socials, hours: readHours(fd),
+    lat: fd.get("lat") ? Number(fd.get("lat")) : null, lng: fd.get("lng") ? Number(fd.get("lng")) : null,
+    google_place_id: String(fd.get("google_place_id") || "") || null, updated_at: new Date().toISOString(),
+  };
+  const id = String(fd.get("id") || "");
+  if (id) {
+    const { error } = await sb.from("businesses").update(row).eq("id", id).eq("owner_id", user.id);
+    if (error) return fail(error.message);
+  } else {
+    const base = slugify(`${p.data.name} ${row.neighborhood || "long beach"}`);
+    const { error } = await sb.from("businesses").insert({ ...row, owner_id: user.id, slug: `${base}-${Math.random().toString(36).slice(2, 6)}` });
+    if (error) return fail(error.message);
+  }
+  revalidatePath("/", "layout");
+  return ok("Saved. Your profile is live.");
+}
+
+export async function addMenuItem(_: Result | null, fd: FormData): Promise<Result> {
+  const { sb } = await requireUser();
+  const { error } = await sb.from("menu_items").insert({
+    business_id: String(fd.get("business_id")), name: String(fd.get("name") || "").slice(0, 80),
+    note: String(fd.get("note") || "").slice(0, 160), price: String(fd.get("price") || "").slice(0, 30),
+  });
+  if (error) return fail(error.message);
+  revalidatePath("/dashboard");
+  return ok("Added to your prices.");
+}
+
+export async function deleteMenuItem(id: string) {
+  const { sb } = await requireUser();
+  await sb.from("menu_items").delete().eq("id", id);
+  revalidatePath("/dashboard");
+}
+
+export async function addPhotoUrls(businessId: string, urls: string[]) {
+  const { sb, user } = await requireUser();
+  const { data } = await sb.from("businesses").select("photo_urls").eq("id", businessId).eq("owner_id", user.id).single();
+  if (!data) return;
+  await sb.from("businesses").update({ photo_urls: [...(data.photo_urls || []), ...urls].slice(0, 30) }).eq("id", businessId);
+  revalidatePath("/", "layout");
+}
+
+export async function setLogo(businessId: string, url: string) {
+  const { sb, user } = await requireUser();
+  await sb.from("businesses").update({ logo_url: url }).eq("id", businessId).eq("owner_id", user.id);
+  revalidatePath("/", "layout");
+}
+
+export async function submitLicense(_: Result | null, fd: FormData): Promise<Result> {
+  const { sb } = await requireUser();
+  const { error } = await sb.from("business_licenses").insert({
+    business_id: String(fd.get("business_id")), issuer: String(fd.get("issuer") || "").slice(0, 120),
+    license_number: String(fd.get("license_number") || "").slice(0, 60), document_url: String(fd.get("document_path") || "") || null,
+  });
+  if (error) return fail(error.message);
+  revalidatePath("/dashboard");
+  return ok("Sent for review. We check licenses with the issuing board, usually within 2 business days.");
+}
+
+// ---------- Posts, likes, comments, recommendations ----------
+export async function createPost(_: Result | null, fd: FormData): Promise<Result> {
+  const { sb } = await requireUser();
+  const title = String(fd.get("title") || "").trim();
+  if (!title) return fail("Write something first.");
+  const kind = String(fd.get("kind") || "update");
+  const { error } = await sb.from("posts").insert({ business_id: String(fd.get("business_id")), kind, title: title.slice(0, 200), body: String(fd.get("body") || "").slice(0, 2000) });
+  if (error) return fail("Only the owner of this business can post for it.");
+  revalidatePath("/feed");
+  return ok("Posted to Business Scan. Tap Share on your post to send it to social media.");
+}
+
+export async function toggleLike(postId: string, businessId: string, liked: boolean) {
+  const { sb, user } = await requireUser();
+  if (liked) await sb.from("post_likes").delete().eq("post_id", postId).eq("user_id", user.id);
+  else {
+    await sb.from("post_likes").insert({ post_id: postId, user_id: user.id });
+    const c = await categoryOfBusiness(businessId); if (c) await logActivity(user.id, "like", c.category_slug);
+  }
+  revalidatePath("/feed");
+}
+
+export async function addComment(postId: string, businessId: string, body: string) {
+  const { sb, user } = await requireUser();
+  if (!body.trim()) return;
+  await sb.from("comments").insert({ post_id: postId, user_id: user.id, body: body.trim().slice(0, 1000) });
+  const c = await categoryOfBusiness(businessId); if (c) await logActivity(user.id, "comment", c.category_slug);
+  revalidatePath("/feed");
+}
+
+export async function toggleRecommend(businessId: string, recommended: boolean) {
+  const { sb, user } = await requireUser();
+  if (recommended) await sb.from("recommendations").delete().eq("business_id", businessId).eq("user_id", user.id);
+  else {
+    const { error } = await sb.from("recommendations").insert({ business_id: businessId, user_id: user.id });
+    if (!error) { const c = await categoryOfBusiness(businessId); if (c) await logActivity(user.id, "recommend", c.category_slug); }
+  }
+  revalidatePath("/", "layout");
+}
+
+export async function logView(businessId: string) {
+  const sb = supabaseServer();
+  const { data } = await sb.auth.getUser();
+  if (!data.user) return;
+  const c = await categoryOfBusiness(businessId); if (c) await logActivity(data.user.id, "view", c.category_slug);
+}
+
+// ---------- Reviews ----------
+export async function addReview(_: Result | null, fd: FormData): Promise<Result> {
+  const { sb, user } = await requireUser();
+  const stars = Number(fd.get("stars")); const body = String(fd.get("body") || "").trim();
+  if (!(stars >= 1 && stars <= 5) || !body) return fail("Pick stars and write a few words.");
+  const businessId = String(fd.get("business_id"));
+  const { error } = await sb.from("reviews").upsert({ business_id: businessId, user_id: user.id, stars, body: body.slice(0, 2000) }, { onConflict: "business_id,user_id" });
+  if (error) return fail("You can't review your own business.");
+  const c = await categoryOfBusiness(businessId); if (c) { await logActivity(user.id, "review", c.category_slug, stars); revalidatePath(`/biz/${c.slug}`); }
+  return ok("Thanks! Your review is posted.");
+}
+
+export async function replyToReview(reviewId: string, reply: string) {
+  const { sb } = await requireUser();
+  await sb.rpc("reply_to_review", { review_id: reviewId, reply });
+  revalidatePath("/", "layout");
+}
+
+// ---------- Deals ----------
+export async function createDeal(_: Result | null, fd: FormData): Promise<Result> {
+  const { sb } = await requireUser();
+  const title = String(fd.get("title") || "").trim();
+  if (!title) return fail("Add an offer title first.");
+  const days = Math.min(90, Math.max(1, Number(fd.get("days") || 14)));
+  const ends = new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
+  const { error } = await sb.from("deals").insert({
+    business_id: String(fd.get("business_id")), type: String(fd.get("type") || "deal"),
+    badge: (String(fd.get("badge") || "").trim() || "DEAL").toUpperCase().slice(0, 14), title: title.slice(0, 120),
+    details: String(fd.get("details") || "").slice(0, 400), code: (String(fd.get("code") || "").trim() || "SHOWTHIS").toUpperCase().slice(0, 20),
+    terms: String(fd.get("terms") || "").trim() || "One per customer. Can't be combined with other offers.", ends_at: ends,
+  });
+  if (error) return fail("Only the owner of this business can post deals for it.");
+  revalidatePath("/deals");
+  return ok("Your deal is live. Tap Share on it to send it to social media.");
+}
+
+export async function claimDeal(dealId: string) {
+  const { sb, user } = await requireUser();
+  await sb.from("deal_claims").upsert({ deal_id: dealId, user_id: user.id }, { onConflict: "deal_id,user_id" });
+  revalidatePath("/deals");
+}
+
+// ---------- Booking and messages ----------
+export async function requestBooking(_: Result | null, fd: FormData): Promise<Result> {
+  const { sb, user } = await requireUser();
+  const { error } = await sb.from("bookings").insert({ business_id: String(fd.get("business_id")), user_id: user.id, service: String(fd.get("service") || "").slice(0, 120), note: String(fd.get("note") || "").slice(0, 500) });
+  if (error) return fail(error.message);
+  return ok("Booking request sent. The business will confirm by message.");
+}
+
+export async function setBookingStatus(id: string, status: "confirmed" | "declined") {
+  const { sb } = await requireUser();
+  await sb.from("bookings").update({ status }).eq("id", id);
+  revalidatePath("/dashboard");
+}
+
+export async function sendMessage(_: Result | null, fd: FormData): Promise<Result> {
+  const { sb, user } = await requireUser();
+  const body = String(fd.get("body") || "").trim();
+  if (!body) return fail("Type a message.");
+  const businessId = String(fd.get("business_id"));
+  const asBusiness = fd.get("as_business") === "1";
+  const row = asBusiness
+    ? { business_id: businessId, customer_id: String(fd.get("customer_id")), from_business: true, body }
+    : { business_id: businessId, customer_id: user.id, from_business: false, body };
+  const { error } = await sb.from("messages").insert(row);
+  if (error) return fail(error.message);
+  if (!asBusiness) { const c = await categoryOfBusiness(businessId); if (c) await logActivity(user.id, "message", c.category_slug); }
+  revalidatePath("/messages");
+  return ok("Sent.");
+}
+
+// ---------- Ranking scan ----------
+export async function scanRanking(_: Result | null, fd: FormData): Promise<Result> {
+  const { sb, user } = await requireUser();
+  const businessId = String(fd.get("business_id"));
+  const keyword = String(fd.get("keyword") || "").trim().slice(0, 80);
+  if (!keyword) return fail("Type the phrase customers search for.");
+  const { data: b } = await sb.from("businesses").select("*").eq("id", businessId).eq("owner_id", user.id).single();
+  if (!b) return fail("You can only scan a business you own.");
+  if (b.lat == null || b.lng == null) return fail("Add your map location (latitude and longitude) in your profile first.");
+  if (!scanConfigured()) return fail("Ranking scans aren't switched on yet. The site owner needs to add the scan provider keys.");
+
+  // Allowance: Free = 1 ever, Growth = 1 per month, Pro = 4 per month, plus bought extra scans.
+  const admin = supabaseAdmin();
+  const allow = SCAN_ALLOWANCE[b.plan as "free" | "growth" | "pro"];
+  const since = "lifetime" in allow ? "1970-01-01" : new Date(Date.now() - 30 * 86400000).toISOString();
+  const { count } = await admin.from("scans").select("id", { count: "exact", head: true }).eq("business_id", businessId).gte("created_at", since);
+  const { data: credit } = await admin.from("scan_credits").select("extra").eq("business_id", businessId).maybeSingle();
+  const used = count || 0;
+  const useCredit = used >= allow.scans;
+  if (useCredit && !(credit && credit.extra > 0)) return fail("You've used your scans for this period. Upgrade or buy an extra scan on the Pricing page.");
+
+  try {
+    const r = await runScan({ keyword, lat: b.lat, lng: b.lng, name: b.name, placeId: b.google_place_id });
+    await admin.from("scans").insert({ business_id: businessId, keyword, grid: r.grid, top3_pct: r.top3Pct, avg_rank: r.avgRank, rivals: r.rivals });
+    if (useCredit) await admin.from("scan_credits").update({ extra: credit!.extra - 1 }).eq("business_id", businessId);
+  } catch (e) {
+    return fail(e instanceof Error ? e.message : "The scan failed. Try again later.");
+  }
+  revalidatePath("/ranking");
+  return ok("Scan finished.");
+}
+
+export async function replyReviewForm(fd: FormData) {
+  await replyToReview(String(fd.get("review_id")), String(fd.get("reply") || "").trim());
+}
