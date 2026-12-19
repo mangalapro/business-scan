@@ -72,7 +72,7 @@ export default async function Feed({ searchParams }: { searchParams: { cat?: str
           <section className="card p-4">
             <div className="flex justify-between"><h2 className="text-lg font-bold">Top sponsors</h2><span className="text-sm text-muted">This week</span></div>
             <p className="mb-2 text-sm text-muted">Ranked by sponsor level, then activity.</p>
-            {sponsors.length === 0 && <p className="text-sm text-muted">No sponsors yet. <Link href="/pricing" className="font-semibold text-rust underline">Be the first</Link>.</p>}
+            {sponsors.length === 0 && <p className="text-sm text-muted">No sponsors right now.</p>}
             <ol>{sponsors.map((b, i) => (
               <li key={b.id} className="flex items-center gap-3 border-t border-[#EFEDE6] py-2.5">
                 <span className={`inline-flex h-7 w-7 items-center justify-center rounded-full text-sm font-bold ${i === 0 ? "bg-gold" : "bg-[#FCE7A8]"}`}>{i + 1}</span>

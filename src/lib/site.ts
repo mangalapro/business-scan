@@ -13,6 +13,7 @@ export const SITE_SOCIALS: { name: string; url: string }[] = [
 
 export const NAV = [
   { href: "/", label: "Explore" },
+  { href: "/ask", label: "Ask AI" },
   { href: "/feed", label: "Feed" },
   { href: "/deals", label: "Deals" },
   { href: "/compare", label: "Compare" },

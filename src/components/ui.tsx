@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { BizWithStats } from "@/lib/types";
-import { openNow, priceSigns, plural } from "@/lib/util";
+import { fmtMiles, openNow, priceSigns, plural } from "@/lib/util";
 
 export function Stars({ value, count }: { value: number; count: number }) {
   if (!count) return <span className="text-sm font-semibold text-[#8A5A00]">★ New</span>;
@@ -40,6 +40,7 @@ export function BizCard({ b, num }: { b: BizWithStats; num?: number }) {
           <Stars value={Number(b.stats.avg_stars)} count={b.stats.review_count} />
           <span>· {priceSigns(b.price_level)} · {b.categoryName}</span>
           {b.neighborhood && <span>· {b.neighborhood}</span>}
+          {b.miles != null && <span>· {fmtMiles(b.miles)}</span>}
         </div>
         <div className="mt-1 text-sm"><span className={`font-semibold ${o.open ? "text-leaf" : "text-[#A3311E]"}`}>{o.open ? "Open now" : "Closed now"}</span> · {o.today}</div>
         <div className="mt-3 flex flex-wrap gap-2">

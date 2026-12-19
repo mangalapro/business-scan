@@ -43,3 +43,11 @@ export function daysLeft(date: string) {
   return Math.max(0, Math.ceil((end - Date.now()) / 86400000));
 }
 export { DAYS };
+
+export function milesBetween(a: { lat: number; lng: number }, b: { lat: number; lng: number }) {
+  const r = (d: number) => (d * Math.PI) / 180;
+  const h = Math.sin(r(b.lat - a.lat) / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(r(b.lng - a.lng) / 2) ** 2;
+  return 3958.8 * 2 * Math.asin(Math.sqrt(h));
+}
+
+export const fmtMiles = (m: number) => (m < 0.1 ? "< 0.1 mi" : `${m < 10 ? m.toFixed(1) : Math.round(m)} mi`);

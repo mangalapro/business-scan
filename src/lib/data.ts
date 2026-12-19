@@ -25,13 +25,26 @@ async function withStats(rows: Business[]): Promise<BizWithStats[]> {
   return rows.map((b) => ({ ...b, stats: byId.get(b.id) || { business_id: b.id, ...EMPTY }, categoryName: catName.get(b.category_slug) || b.category_slug }));
 }
 
-export async function listBusinesses(opts: { category?: string; q?: string; ids?: string[] } = {}) {
-  let q = supabaseServer().from("businesses").select("*").eq("published", true).limit(200);
+export type ListOpts = { category?: string; q?: string; ids?: string[]; state?: string; near?: { lat: number; lng: number; miles: number } };
+
+export async function listBusinesses(opts: ListOpts = {}) {
+  const sb = supabaseServer();
+  let dist: Map<string, number> | null = null;
+  if (opts.near) {
+    const { data } = await sb.rpc("businesses_near", { p_lat: opts.near.lat, p_lng: opts.near.lng, p_miles: opts.near.miles });
+    dist = new Map(((data as { business_id: string; miles: number }[]) || []).map((r) => [r.business_id, r.miles]));
+    if (!dist.size) return [];
+  }
+  let q = sb.from("businesses").select("*").eq("published", true).limit(200);
   if (opts.category) q = q.eq("category_slug", opts.category);
-  if (opts.ids) q = q.in("id", opts.ids);
-  if (opts.q) q = q.or(`name.ilike.%${opts.q.replace(/[%,()]/g, "")}%,description.ilike.%${opts.q.replace(/[%,()]/g, "")}%`);
+  if (opts.state) q = q.eq("state", opts.state);
+  const ids = dist ? Array.from(dist.keys()).filter((id) => !opts.ids || opts.ids.includes(id)) : opts.ids;
+  if (ids) q = q.in("id", ids);
+  if (opts.q) { const t = opts.q.replace(/[%,()\\*]/g, " ").trim(); if (t) q = q.or(`name.ilike.%${t}%,description.ilike.%${t}%`); }
   const { data } = await q;
-  return withStats((data as Business[]) || []);
+  const rows = await withStats((data as Business[]) || []);
+  if (dist) { rows.forEach((r) => (r.miles = dist!.get(r.id))); rows.sort((a, b) => (a.miles ?? 0) - (b.miles ?? 0)); }
+  return rows;
 }
 
 export async function getBusinessBySlug(slug: string) {
@@ -84,4 +97,12 @@ export async function recommendedFor(userId: string | null, limit = 3) {
 export async function logActivity(userId: string | undefined, kind: string, category_slug: string, stars?: number) {
   if (!userId) return;
   await supabaseServer().from("activity_events").insert({ user_id: userId, kind, category_slug, stars: stars ?? null });
+}
+
+/** Category + city combinations that have published businesses (for city guide pages and the sitemap). */
+export async function cityIndex(state?: string) {
+  let q = supabaseServer().from("businesses").select("category_slug,city,state").eq("published", true).limit(20000);
+  if (state) q = q.eq("state", state);
+  const { data } = await q;
+  return (data || []) as { category_slug: string; city: string; state: string }[];
 }

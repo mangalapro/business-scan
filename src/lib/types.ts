@@ -5,7 +5,7 @@ export type Business = {
   phone: string | null; website: string | null; email: string | null; street: string | null; city: string; state: string;
   zip: string | null; neighborhood: string | null; lat: number | null; lng: number | null; price_level: number | null;
   languages: string[]; services: string[]; socials: Record<string, string>; hours: Hours; logo_url: string | null;
-  photo_urls: string[]; google_place_id: string | null; plan: "free" | "growth" | "pro"; published: boolean;
+  photo_urls: string[]; google_place_id: string | null; plan: "free" | "starter" | "pro" | "premium"; published: boolean;
 };
 
 export type Stats = {
@@ -13,4 +13,4 @@ export type Stats = {
   score: number; sponsor_tier: "boost" | "featured" | "top" | null; verified: boolean;
 };
 
-export type BizWithStats = Business & { stats: Stats; categoryName: string };
+export type BizWithStats = Business & { stats: Stats; categoryName: string; miles?: number };

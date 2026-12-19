@@ -4,8 +4,9 @@ import { supabaseServer, getUser } from "@/lib/supabase/server";
 import { getCategories, getMyBusinesses } from "@/lib/data";
 import { ActionForm } from "@/components/ActionForm";
 import { PhotoUploader, LicenseFile } from "@/components/Uploader";
-import { saveBusiness, addMenuItem, deleteMenuItem, submitLicense, replyReviewForm, setBookingStatus } from "@/app/actions";
+import { saveBusiness, addMenuItem, deleteMenuItem, submitLicense, replyReviewForm, setBookingStatus, updateLeadForm } from "@/app/actions";
 import type { BizWithStats } from "@/lib/types";
+import { STATES } from "@/lib/geo";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Your business dashboard", robots: { index: false } };
@@ -28,12 +29,17 @@ function ProfileForm({ b, cats }: { b: BizWithStats | null; cats: { slug: string
         <div><label className="label" htmlFor="f-price">Price level</label>
           <select id="f-price" name="price_level" defaultValue={b?.price_level || 2} className="input"><option value="1">$ (budget)</option><option value="2">$$ (moderate)</option><option value="3">$$$ (premium)</option></select></div>
         <div><label className="label" htmlFor="f-street">Street address</label><input id="f-street" name="street" defaultValue={b?.street || ""} className="input" /></div>
+        <div className="grid grid-cols-[1fr_90px] gap-3">
+          <div><label className="label" htmlFor="f-city">City</label><input id="f-city" name="city" required defaultValue={b?.city || "Long Beach"} className="input" /></div>
+          <div><label className="label" htmlFor="f-state">State</label>
+            <select id="f-state" name="state" defaultValue={b?.state || "CA"} className="input">{Object.keys(STATES).map((k) => <option key={k}>{k}</option>)}</select></div>
+        </div>
         <div className="grid grid-cols-2 gap-3">
           <div><label className="label" htmlFor="f-zip">ZIP</label><input id="f-zip" name="zip" defaultValue={b?.zip || ""} className="input" /></div>
           <div><label className="label" htmlFor="f-hood">Neighborhood</label><input id="f-hood" name="neighborhood" placeholder="Downtown" defaultValue={b?.neighborhood || ""} className="input" /></div>
         </div>
         <div className="grid grid-cols-2 gap-3 sm:col-span-2">
-          <div><label className="label" htmlFor="f-lat">Map latitude (for ranking scans)</label><input id="f-lat" name="lat" inputMode="decimal" placeholder="33.7701" defaultValue={b?.lat ?? ""} className="input" /></div>
+          <div><label className="label" htmlFor="f-lat">Map latitude (leave empty to place it from your address)</label><input id="f-lat" name="lat" inputMode="decimal" placeholder="33.7701" defaultValue={b?.lat ?? ""} className="input" /></div>
           <div><label className="label" htmlFor="f-lng">Map longitude</label><input id="f-lng" name="lng" inputMode="decimal" placeholder="-118.1937" defaultValue={b?.lng ?? ""} className="input" /></div>
         </div>
         <div className="sm:col-span-2"><label className="label" htmlFor="f-place">Google Place ID (optional, makes scans exact)</label><input id="f-place" name="google_place_id" defaultValue={b?.google_place_id || ""} className="input" /></div>
@@ -78,18 +84,20 @@ export default async function Dashboard({ searchParams }: { searchParams: { b?: 
     );
   }
 
-  const [{ data: menu }, { data: reviews }, { data: bookings }, { data: lic }, { data: sub }] = await Promise.all([
+  const [{ data: menu }, { data: reviews }, { data: bookings }, { data: lic }, { data: sub }, { data: leads }] = await Promise.all([
     sb.from("menu_items").select("*").eq("business_id", b.id).order("sort"),
     sb.from("reviews").select("*, profiles(display_name)").eq("business_id", b.id).order("created_at", { ascending: false }).limit(30),
     sb.from("bookings").select("*, profiles(display_name)").eq("business_id", b.id).order("created_at", { ascending: false }).limit(30),
     sb.from("business_licenses").select("*").eq("business_id", b.id),
     sb.from("subscriptions").select("*").eq("business_id", b.id).maybeSingle(),
+    sb.from("leads").select("*, consent_records(granted_at, consent_version)").eq("business_id", b.id).order("created_at", { ascending: false }).limit(100),
   ]);
+  const newLeads = (leads || []).filter((l) => l.status === "new").length;
   const cat = cats.find((c) => c.slug === b.category_slug);
 
   return (
     <div className="mx-auto max-w-5xl space-y-6 px-5 py-8">
-      {searchParams.paid && <p role="status" className="rounded-xl bg-[#DDEFD9] p-3 font-semibold text-[#1F4A17]">Payment received. Your purchase is active within a minute.</p>}
+      {searchParams.paid && <p role="status" className="rounded-xl bg-[#DDEFD9] p-3 font-semibold text-[#1F4A17]">Payment received. Your new plan is active within a minute.</p>}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="font-display text-3xl font-bold">{b.name}</h1>
@@ -99,9 +107,42 @@ export default async function Dashboard({ searchParams }: { searchParams: { b?: 
           {mine.length > 1 && mine.map((x) => <Link key={x.id} href={`/dashboard?b=${x.id}`} className={x.id === b.id ? "btn-dark" : "btn-light"}>{x.name}</Link>)}
           <Link href="/dashboard?new=1" className="btn-light">+ Add another location</Link>
           <Link href={`/biz/${b.slug}`} className="btn-light">View public page</Link>
+          <a href="#leads" className="btn-light">Quote requests{newLeads ? ` (${newLeads})` : ""}</a>
           <Link href={`/ranking?biz=${b.id}`} className="btn-dark">Ranking</Link>
         </div>
       </div>
+
+      <section id="leads" className="card p-6">
+        <div className="mb-1 flex flex-wrap items-center gap-2"><h2 className="text-xl font-bold">Quote requests</h2>{newLeads > 0 && <span className="pill bg-rust text-white">{newLeads} new</span>}</div>
+        <p className="mb-3 text-sm text-muted">Customers who asked you for a quote and agreed to be contacted. Reply quickly: the first business to call usually wins the job.</p>
+        {(leads || []).length === 0 && <p className="text-muted">No quote requests yet. They come from your profile, AI search and city guide pages.</p>}
+        {(leads || []).map((l) => {
+          const c = l.consent_records?.[0];
+          return (
+            <div key={l.id} className="border-t border-[#EFEDE6] py-3 text-sm">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <p><strong>{l.name}</strong>{l.service ? ` · ${l.service}` : ""}{l.zip ? ` · ZIP ${l.zip}` : ""} · <span className="text-muted">{new Date(l.created_at).toLocaleString("en-US", { timeZone: "America/Los_Angeles", dateStyle: "medium", timeStyle: "short" })}</span></p>
+                <span className="pill bg-sand capitalize">{l.status}</span>
+              </div>
+              <p className="my-1 whitespace-pre-line text-[#33404C]">{l.details}</p>
+              <p>
+                Prefers <strong>{l.contact_pref === "phone" ? "a call" : l.contact_pref}</strong>
+                {l.phone && <> · <a href={`tel:${l.phone}`} className="font-semibold underline">{l.phone}</a></>}
+                {l.phone && l.contact_pref === "text" && <> · <a href={`sms:${l.phone}`} className="font-semibold underline">Text</a></>}
+                {l.email && <> · <a href={`mailto:${l.email}`} className="font-semibold underline">{l.email}</a></>}
+              </p>
+              <p className="text-xs text-muted">{c ? `Consent to contact recorded ${new Date(c.granted_at).toLocaleDateString("en-US")} (wording ${c.consent_version}).` : "No consent record: don't contact."} From {l.source === "ai_search" ? "AI search" : l.source === "landing" ? "a city guide page" : "your profile"}.</p>
+              <form action={updateLeadForm} className="mt-2 flex flex-wrap gap-2">
+                <input type="hidden" name="lead_id" value={l.id} />
+                <label className="sr-only" htmlFor={`ls-${l.id}`}>Status</label>
+                <select id={`ls-${l.id}`} name="status" defaultValue={l.status} className="input w-auto py-1.5">{["new", "contacted", "quoted", "won", "lost"].map((s) => <option key={s} value={s} className="capitalize">{s}</option>)}</select>
+                <label className="sr-only" htmlFor={`ln-${l.id}`}>Private note</label>
+                <input id={`ln-${l.id}`} name="note" defaultValue={l.owner_note} maxLength={1000} placeholder="Private note (only you see this)" className="input min-w-[200px] flex-1 py-1.5" />
+                <button className="btn-dark">Save</button>
+              </form>
+            </div>);
+        })}
+      </section>
 
       <section id="profile" className="card p-6"><h2 className="mb-3 text-xl font-bold">Profile</h2><ProfileForm b={b} cats={cats} /></section>
 
@@ -178,7 +219,7 @@ export default async function Dashboard({ searchParams }: { searchParams: { b?: 
         <h2 className="mb-2 text-xl font-bold">Plan &amp; billing</h2>
         <p className="text-sm">Current plan: <strong className="capitalize">{b.plan}</strong>{sub?.current_period_end ? ` · renews ${new Date(sub.current_period_end).toLocaleDateString("en-US")}` : ""}</p>
         <div className="mt-3 flex flex-wrap gap-2">
-          <Link href="/pricing" className="btn-rust">{b.plan === "free" ? "Upgrade" : "Change plan or buy add-ons"}</Link>
+          <Link href="/pricing" className="btn-rust">{b.plan === "free" ? "Upgrade" : "See plans"}</Link>
           {sub && <form action="/api/stripe/portal" method="post"><input type="hidden" name="business_id" value={b.id} /><button className="btn-light">Manage billing / cancel</button></form>}
         </div>
       </section>

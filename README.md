@@ -1,6 +1,6 @@
 # Business Scan
 
-Local business network for Long Beach: profiles, feed, deals, side-by-side compare, Google Maps ranking scans, reviews, recommendations, bookings, messages and paid plans.
+Local business network: profiles, feed, deals, side-by-side compare, location search with a map, AI search, quote requests (leads) with consent records, city guide pages for SEO, Google Maps ranking scans, reviews, recommendations, bookings, messages and paid plans.
 
 Built with Next.js 14 (App Router), Supabase (logins, database, file storage) and Stripe (payments).
 
@@ -8,37 +8,43 @@ Built with Next.js 14 (App Router), Supabase (logins, database, file storage) an
 
 | Page | Address | What it does |
 |---|---|---|
-| Explore | `/` | Best businesses by type, open now, 4★ & up, most reviewed, map |
+| Explore | `/` | Best businesses by type, city or ZIP and distance (1–50 mi), "Use my location", open now, 4★ & up, nearest, interactive map |
+| Ask AI | `/ask` | Describe a need in plain English; matches listings on type, place, services, rating, price and language; request quotes from up to 3 |
+| City guides | `/[type]/[state]/[city]` | e.g. `/insurance-finance/california/long-beach`; facts from listings, top-rated list, reviews, quotes, nearby links. Short forms like `/insurance/california/long-beach` forward here |
+| My requests | `/requests` | A customer's quote requests, their status and the consent wording they agreed to |
 | Feed | `/feed` | Share box on top; Browse + Top sponsors (left), posts (middle), Recommended for you (right) |
 | Deals | `/deals` | Deals, promotions and coupons; Get code; businesses post deals |
 | Compare | `/compare` | Up to 3 businesses side by side, leader in each row marked |
 | Ranking | `/ranking` | 49-point Google Maps scan, "how to rank higher" checklist, leaderboard |
-| Pricing | `/pricing` | Free, Growth $12/mo ($120/yr), Pro $50/mo ($500/yr), add-ons |
+| Pricing | `/pricing` | Free, Starter $29/mo, Pro $79/mo, Premium $199/mo |
 | Business profile | `/biz/[slug]` | Photos, logo, license, hours, prices, booking, reviews, posts, SEO markup |
-| Dashboard | `/dashboard` | Owner: profile, hours, socials, logo, photos, license, prices, review replies, bookings, billing |
+| Dashboard | `/dashboard` | Owner: quote requests (status + private notes), profile, hours, socials, logo, photos, license, prices, review replies, bookings, billing |
 | Messages | `/messages` | Customer ↔ business chat |
 | Sign in / up | `/login`, `/signup` | Email and password |
 
 Rules built in:
 - Sponsorship never changes ratings, reviews or the Business Scan score. Sponsored items are always labeled.
 - Nothing posts to social media automatically. Share only opens each network's own share page.
-- Only one Top sponsor per business type at a time.
+- AI search and city guides rank only by listing facts and the score. Sponsorship never affects them.
+- A quote request reaches only the businesses the customer picked, and the exact consent wording is saved with each request (`consent_records`). Businesses can change only the status and their private note.
+- City guide pages with fewer than 3 listings are shown but kept out of Google and the sitemap, so there are no thin pages.
 - Owners can't review or recommend their own business. Only the owner can reply to reviews.
-- Plans and sponsorships can only be changed by the Stripe webhook, never by users.
+- Plans can only be changed by the Stripe webhook, never by users. Sponsor labels show only for rows an admin adds to `sponsorships` (paid add-ons were removed).
 
 ## Set up (about 1 hour)
 
 ### 1. Supabase (database and logins)
-1. In your Supabase project, open **SQL Editor**, paste all of `supabase/migrations/0001_init.sql`, and run it.
+1. In your Supabase project, open **SQL Editor** and run `supabase/migrations/0001_init.sql`, then `supabase/migrations/0002_location_leads_ai_plans.sql` (each once, in that order). If 0001 already ran, run only 0002.
 2. **Authentication > URL Configuration**: set Site URL to your domain (for example `https://businessscan.com`) and add `https://YOUR-DOMAIN/auth/callback` to Redirect URLs.
 3. **Project Settings > API**: copy the Project URL, the `anon` key and the `service_role` key for step 3.
 4. To give yourself admin access later: in Table Editor > `profiles`, set `is_admin` to true on your row.
 
 ### 2. Stripe (payments)
-1. **Products**: create these prices and copy each price ID (`price_...`):
-   - Growth: $12 monthly (recurring) and $120 yearly (recurring)
-   - Pro: $50 monthly (recurring) and $500 yearly (recurring)
-   - Boost a post: $80 one-time · Featured: $120 one-time · Top sponsor: $300 one-time · Extra ranking scan: $500 one-time
+1. **Products**: create three products, each with one **monthly recurring** price, and copy each price ID (`price_...`):
+   - Starter: $29/month → `STRIPE_PRICE_STARTER_MONTHLY`
+   - Pro: $79/month → `STRIPE_PRICE_PRO_MONTHLY`
+   - Premium: $199/month → `STRIPE_PRICE_PREMIUM_MONTHLY`
+   In the customer portal settings, add these products so businesses can switch plans themselves.
 2. **Developers > Webhooks**: add endpoint `https://YOUR-DOMAIN/api/stripe/webhook` with events `checkout.session.completed`, `customer.subscription.updated`, `customer.subscription.deleted`. Copy the signing secret.
 3. **Settings > Billing > Customer portal**: turn it on so businesses can change or cancel plans.
 4. Test everything in Stripe **test mode** first, then switch to live keys.
@@ -49,16 +55,24 @@ Rules built in:
 3. **Settings > Domains**: add your domain and follow Vercel's DNS steps at your domain registrar.
 4. Deploy.
 
-### 4. Ranking scans (optional, when ready)
+### 4. AI search and location (optional, works without)
+- **AI search** (`/ask`): add `OPENAI_API_KEY` (and optionally `OPENAI_MODEL`, default `gpt-4o-mini`; check it is still offered). Without a key, a simpler word-matching search runs. The AI only turns the request into filters; it never writes facts about businesses. Each different request is one small API call, cached for a day.
+- **Geocoding**: add `GOOGLE_MAPS_API_KEY` (Geocoding API enabled) to find any address or city and to place businesses exactly. Without it, 5-digit ZIP codes still work (free Zippopotam.us service), cities are found from existing listings, and businesses are placed at their ZIP code centre when they save their profile.
+- **Map**: uses OpenStreetMap tiles. That is fine while traffic is light; before heavy traffic set `NEXT_PUBLIC_MAP_TILE_URL` to a Mapbox (or similar) tile URL.
+
+### 5. Ranking scans (optional, when ready)
 Scans use DataForSEO's Google Maps API (`src/lib/scan.ts`). Each scan is 49 lookups per phrase, paid per lookup. Sign up at dataforseo.com, check the current price per lookup against your plan prices, and add `DATAFORSEO_LOGIN` and `DATAFORSEO_PASSWORD` in Vercel. Until then, the Ranking page shows the checklist and leaderboard, and the scan button explains that scans are not switched on.
 
-Allowance: Free 1 scan ever, Growth 1 per 30 days, Pro 4 per 30 days, plus bought extra scans.
+Allowance: Free 1 scan ever; Starter 1, Pro 4, Premium 8 per 30 days.
 
 ## Before launch
 - Replace `[YOUR TERMS OF SERVICE]` and `[YOUR PRIVACY POLICY]` (`src/app/terms`, `src/app/privacy`) with text from a lawyer.
 - Set `SUPPORT_EMAIL` and Business Scan's own social links in `src/lib/site.ts`.
 - License checks are manual: review new rows in `business_licenses` and set `status` to `verified` after confirming with the issuing board.
 - Add your first real businesses (yours first). There is no fake sample data in the real site.
+- Have a lawyer review the quote-request consent wording in `src/lib/consent.ts` (calls and texts to customers fall under the TCPA). Change `CONSENT_VERSION` whenever the wording changes.
+- New quote requests show in the dashboard only; there are no email or text alerts to businesses yet.
+- Plan features on the Pricing page are not locked in code yet, except ranking scan limits.
 
 ## Run on your computer
 ```bash
@@ -74,4 +88,9 @@ npm run dev                  # http://localhost:3000
 - `src/lib/advice.ts`: "how to rank higher" recommendations
 - `src/lib/data.ts`: queries, "Recommended for you"
 - `src/lib/scan.ts`: Google Maps grid scan
-- `src/lib/plans.ts`: prices
+- `src/lib/plans.ts`: plans and prices
+- `src/lib/geo.ts`: geocoding (city, ZIP, address), states
+- `src/lib/ai.ts`: AI search (understand the request, match listings)
+- `src/lib/consent.ts`: quote-request consent wording
+- `src/lib/seo.ts`: city guide settings and short category addresses
+- `src/app/[category]/[state]/[city]`: city guide pages

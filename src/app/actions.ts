@@ -2,12 +2,15 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { headers } from "next/headers";
 import { z } from "zod";
 import { supabaseServer, supabaseAdmin } from "@/lib/supabase/server";
 import { logActivity } from "@/lib/data";
 import { slugify, siteUrl } from "@/lib/util";
 import { runScan, scanConfigured } from "@/lib/scan";
-import { SCAN_ALLOWANCE } from "@/lib/plans";
+import { SCAN_ALLOWANCE, type PlanKey } from "@/lib/plans";
+import { STATES, geocodeAddress } from "@/lib/geo";
+import { CONSENT_VERSION, consentText } from "@/lib/consent";
 
 type Result = { ok: boolean; message: string };
 const fail = (message: string): Result => ({ ok: false, message });
@@ -70,6 +73,7 @@ export async function saveBusiness(_: Result | null, fd: FormData): Promise<Resu
     name: z.string().min(2).max(80), category_slug: z.string().min(2), description: z.string().max(1200),
     phone: z.string().max(30).optional(), website: z.string().url().or(z.literal("")).optional(), email: z.string().email().or(z.literal("")).optional(),
     street: z.string().max(120).optional(), zip: z.string().max(10).optional(), neighborhood: z.string().max(60).optional(),
+    city: z.string().trim().min(2).max(60), state: z.string().length(2).refine((v) => v.toUpperCase() in STATES),
     price_level: z.coerce.number().int().min(1).max(3).optional(),
   });
   const p = schema.safeParse(Object.fromEntries(fd));
@@ -79,11 +83,17 @@ export async function saveBusiness(_: Result | null, fd: FormData): Promise<Resu
     const v = String(fd.get(`social_${k}`) || "").trim();
     if (v.startsWith("https://")) socials[k] = v;
   }
+  let lat = fd.get("lat") ? Number(fd.get("lat")) : null, lng = fd.get("lng") ? Number(fd.get("lng")) : null;
+  if (lat == null || lng == null || !Number.isFinite(lat) || !Number.isFinite(lng)) {
+    // No map point typed in: place the business from its address (Google key) or ZIP code centre.
+    const pt = await geocodeAddress({ street: p.data.street, city: p.data.city, state: p.data.state.toUpperCase(), zip: p.data.zip });
+    lat = pt?.lat ?? null; lng = pt?.lng ?? null;
+  }
   const row = {
-    ...p.data, website: p.data.website || null, email: p.data.email || null,
+    ...p.data, state: p.data.state.toUpperCase(), website: p.data.website || null, email: p.data.email || null,
     languages: list(fd.get("languages")).length ? list(fd.get("languages")) : ["English"],
     services: list(fd.get("services")), socials, hours: readHours(fd),
-    lat: fd.get("lat") ? Number(fd.get("lat")) : null, lng: fd.get("lng") ? Number(fd.get("lng")) : null,
+    lat, lng,
     google_place_id: String(fd.get("google_place_id") || "") || null, updated_at: new Date().toISOString(),
   };
   const id = String(fd.get("id") || "");
@@ -91,7 +101,7 @@ export async function saveBusiness(_: Result | null, fd: FormData): Promise<Resu
     const { error } = await sb.from("businesses").update(row).eq("id", id).eq("owner_id", user.id);
     if (error) return fail(error.message);
   } else {
-    const base = slugify(`${p.data.name} ${row.neighborhood || "long beach"}`);
+    const base = slugify(`${p.data.name} ${row.city}`);
     const { error } = await sb.from("businesses").insert({ ...row, owner_id: user.id, slug: `${base}-${Math.random().toString(36).slice(2, 6)}` });
     if (error) return fail(error.message);
   }
@@ -271,20 +281,16 @@ export async function scanRanking(_: Result | null, fd: FormData): Promise<Resul
   if (b.lat == null || b.lng == null) return fail("Add your map location (latitude and longitude) in your profile first.");
   if (!scanConfigured()) return fail("Ranking scans aren't switched on yet. The site owner needs to add the scan provider keys.");
 
-  // Allowance: Free = 1 ever, Growth = 1 per month, Pro = 4 per month, plus bought extra scans.
+  // Allowance: Free = 1 ever; Starter 1, Pro 4, Premium 8 per 30 days.
   const admin = supabaseAdmin();
-  const allow = SCAN_ALLOWANCE[b.plan as "free" | "growth" | "pro"];
-  const since = "lifetime" in allow ? "1970-01-01" : new Date(Date.now() - 30 * 86400000).toISOString();
+  const allow = SCAN_ALLOWANCE[(b.plan as PlanKey) in SCAN_ALLOWANCE ? (b.plan as PlanKey) : "free"];
+  const since = allow.lifetime ? "1970-01-01" : new Date(Date.now() - 30 * 86400000).toISOString();
   const { count } = await admin.from("scans").select("id", { count: "exact", head: true }).eq("business_id", businessId).gte("created_at", since);
-  const { data: credit } = await admin.from("scan_credits").select("extra").eq("business_id", businessId).maybeSingle();
-  const used = count || 0;
-  const useCredit = used >= allow.scans;
-  if (useCredit && !(credit && credit.extra > 0)) return fail("You've used your scans for this period. Upgrade or buy an extra scan on the Pricing page.");
+  if ((count || 0) >= allow.scans) return fail(allow.lifetime ? "You've used your free scan. Upgrade on the Pricing page for monthly scans." : "You've used your scans for this 30-day period. Upgrade on the Pricing page for more.");
 
   try {
     const r = await runScan({ keyword, lat: b.lat, lng: b.lng, name: b.name, placeId: b.google_place_id });
     await admin.from("scans").insert({ business_id: businessId, keyword, grid: r.grid, top3_pct: r.top3Pct, avg_rank: r.avgRank, rivals: r.rivals });
-    if (useCredit) await admin.from("scan_credits").update({ extra: credit!.extra - 1 }).eq("business_id", businessId);
   } catch (e) {
     return fail(e instanceof Error ? e.message : "The scan failed. Try again later.");
   }
@@ -294,4 +300,51 @@ export async function scanRanking(_: Result | null, fd: FormData): Promise<Resul
 
 export async function replyReviewForm(fd: FormData) {
   await replyToReview(String(fd.get("review_id")), String(fd.get("reply") || "").trim());
+}
+
+// ---------- Quote requests (leads) ----------
+export async function requestQuotes(_: Result | null, fd: FormData): Promise<Result> {
+  const { sb, user } = await requireUser();
+  const ids = Array.from(new Set(fd.getAll("business_id").map(String).filter(Boolean))).slice(0, 3);
+  if (!ids.length) return fail("Pick at least one business.");
+  const p = z.object({
+    name: z.string().trim().min(1).max(80), phone: z.string().trim().max(30).optional(), email: z.string().trim().email().max(120).or(z.literal("")).optional(),
+    zip: z.string().trim().max(10).optional(), service: z.string().trim().max(120).optional(), details: z.string().trim().min(5).max(2000),
+    contact_pref: z.enum(["phone", "text", "email"]), source: z.enum(["profile", "ai_search", "landing"]).default("profile"),
+  }).safeParse(Object.fromEntries(Array.from(fd.entries()).filter(([k]) => k !== "business_id")));
+  if (!p.success) return fail("Add your name, what you need (a few words) and how to reach you.");
+  const d = p.data;
+  if (!d.phone && !d.email) return fail("Add a phone number or an email so the business can reply.");
+  if (d.contact_pref !== "email" && !d.phone) return fail("Add a phone number, or choose email as your contact preference.");
+  if (fd.get("consent") !== "on") return fail("Tick the box to agree to be contacted, or the businesses can't reply.");
+
+  // Basic flood guard: at most 10 requests an hour per person.
+  const { count } = await sb.from("leads").select("id", { count: "exact", head: true }).eq("customer_id", user.id).gte("created_at", new Date(Date.now() - 3600000).toISOString());
+  if ((count || 0) + ids.length > 10) return fail("You've sent a lot of requests in the last hour. Please try again later.");
+
+  const { data: biz } = await sb.from("businesses").select("id,name,owner_id").in("id", ids).eq("published", true);
+  const targets = (biz || []).filter((b) => b.owner_id !== user.id);
+  if (!targets.length) return fail("Those businesses can't take requests right now.");
+  const text = consentText(targets.map((b) => b.name));
+  const ua = (headers().get("user-agent") || "").slice(0, 300);
+
+  for (const b of targets) {
+    const { data: lead, error } = await sb.from("leads").insert({
+      business_id: b.id, customer_id: user.id, name: d.name, phone: d.phone || null, email: d.email || null, zip: d.zip || null,
+      service: d.service || "", details: d.details, contact_pref: d.contact_pref, source: d.source,
+    }).select("id").single();
+    if (error || !lead) return fail("Your request couldn't be sent. Please try again.");
+    const { error: cErr } = await sb.from("consent_records").insert({
+      user_id: user.id, business_id: b.id, lead_id: lead.id, consent_text: text, consent_version: CONSENT_VERSION, user_agent: ua,
+    });
+    if (cErr) { await supabaseAdmin().from("leads").delete().eq("id", lead.id); return fail("Your request couldn't be sent. Please try again."); }
+  }
+  revalidatePath("/requests");
+  return ok(`Sent to ${targets.map((b) => b.name).join(", ")}. They'll contact you, and you can follow your requests under My requests.`);
+}
+
+export async function updateLeadForm(fd: FormData) {
+  const { sb } = await requireUser();
+  await sb.rpc("update_lead", { p_lead: String(fd.get("lead_id")), p_status: String(fd.get("status")), p_note: String(fd.get("note") || "") });
+  revalidatePath("/dashboard");
 }

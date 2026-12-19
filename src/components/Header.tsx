@@ -16,12 +16,13 @@ export async function Header() {
         <NavLinks />
         <form action="/" className="min-w-[200px] flex-1">
           <label htmlFor="q" className="sr-only">Search</label>
-          <input id="q" name="q" placeholder="Search businesses, deals, events in Long Beach" className="input rounded-full bg-sand" />
+          <input id="q" name="q" placeholder="Search businesses, deals, events" className="input rounded-full bg-sand" />
         </form>
         <Link href="/dashboard" className="btn-light">List my business</Link>
         <Link href="/pricing" className="btn-rust">Promote</Link>
         {user ? (
           <div className="flex items-center gap-2">
+            <Link href="/requests" className="btn-light">My requests</Link>
             <Link href="/messages" className="btn-light">Messages</Link>
             <form action={signOut}><button className="text-sm font-semibold text-muted underline">Sign out</button></form>
           </div>

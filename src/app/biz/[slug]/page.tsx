@@ -5,9 +5,11 @@ import { supabaseServer, getUser } from "@/lib/supabase/server";
 import { getBusinessBySlug, getCategories, listBusinesses, logActivity } from "@/lib/data";
 import { Initials, SponsorBadge, Stars } from "@/components/ui";
 import { ActionForm } from "@/components/ActionForm";
+import { QuoteForm } from "@/components/QuoteForm";
 import { CopyLink, RecommendButton, ShareMenu } from "@/components/Interactive";
 import { addReview, requestBooking } from "@/app/actions";
 import { SUPPORT_EMAIL } from "@/lib/site";
+import { citySlug, stateSlug } from "@/lib/geo";
 import { hoursTable, openNow, plural, priceSigns, siteUrl, stars } from "@/lib/util";
 
 export const dynamic = "force-dynamic";
@@ -57,7 +59,10 @@ export default async function Profile({ params }: { params: { slug: string } }) 
   return (
     <div className="mx-auto max-w-[1320px] px-5 pb-16 pt-6">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
-      <Link href="/" className="text-sm font-semibold text-muted">← Back to results</Link>
+      <nav aria-label="Breadcrumb" className="text-sm font-semibold text-muted">
+        <Link href="/" className="hover:underline">Explore</Link> ›{" "}
+        <Link href={`/${b.category_slug}/${stateSlug(b.state)}/${citySlug(b.city)}`} className="hover:underline">{b.categoryName} in {b.city}, {b.state}</Link> › <span className="text-ink">{b.name}</span>
+      </nav>
 
       {b.photo_urls.length > 0 && (
         <div className="mt-3 grid grid-cols-3 gap-2 overflow-hidden rounded-2xl">
@@ -87,6 +92,7 @@ export default async function Profile({ params }: { params: { slug: string } }) 
               {b.phone && <a href={`tel:${b.phone}`} className="btn-rust">Call</a>}
               <a href={dir} target="_blank" rel="noopener" className="btn-dark">Directions</a>
               {b.website && <a href={b.website} target="_blank" rel="noopener" className="btn-light">Website</a>}
+              {!isOwner && <a href="#quote" className="btn bg-gold text-ink">Get a quote</a>}
               <Link href={`/messages?b=${b.id}`} className="btn-light">Message</Link>
               <RecommendButton businessId={b.id} recommended={!!myRec.data} count={b.stats.rec_count} signedIn={!!user} next={`/biz/${b.slug}`} />
               <Link href={`/compare?ids=${b.id}`} className="btn-light">Compare</Link>
@@ -99,6 +105,17 @@ export default async function Profile({ params }: { params: { slug: string } }) 
             <p className="text-[#33404C]">{b.description || `${b.name} is a ${b.categoryName.toLowerCase()} business in ${b.city}.`}</p>
             {b.services.length > 0 && <div className="mt-3 flex flex-wrap gap-1.5">{b.services.map((s) => <span key={s} className="pill bg-sand">{s}</span>)}</div>}
           </section>
+
+          {!isOwner && (
+            <section id="quote" className="card p-6">
+              <h2 className="mb-1 text-xl font-bold">Request a quote</h2>
+              <p className="mb-3 text-sm text-muted">Tell {b.name} what you need. Your request goes only to them.</p>
+              {user ? (
+                <QuoteForm businesses={[{ id: b.id, name: b.name }]} source="profile" defaultEmail={user.email || ""}
+                  services={Array.from(new Set([...b.services, ...(menu || []).map((m) => m.name as string)])).slice(0, 30)} />
+              ) : <p className="text-sm"><Link href={`/login?next=/biz/${b.slug}`} className="font-semibold text-rust underline">Sign in to request a quote</Link></p>}
+            </section>
+          )}
 
           {(menu || []).length > 0 && (
             <section className="card p-6">
