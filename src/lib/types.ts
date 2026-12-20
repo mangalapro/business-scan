@@ -11,6 +11,8 @@ export type Business = {
 export type Stats = {
   business_id: string; review_count: number; avg_stars: number; rec_count: number; like_count: number;
   score: number; sponsor_tier: "boost" | "featured" | "top" | null; verified: boolean;
+  /** Paid plan, or the $1/mo add-on: may this business show its logo / its license? */
+  logo_ok?: boolean; license_ok?: boolean;
 };
 
 export type BizWithStats = Business & { stats: Stats; categoryName: string; miles?: number };

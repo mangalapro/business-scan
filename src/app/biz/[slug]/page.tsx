@@ -83,7 +83,7 @@ export default async function Profile({ params }: { params: { slug: string } }) 
               <Initials b={b} size={84} />
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap gap-2">
-                  {b.stats.verified ? <span className="pill bg-[#DDEFD9] text-[#1F4A17]">✓ Licensed &amp; verified by Business Scan</span> : <span className="pill bg-[#FCE7A8] text-[#5A4200]">License not yet verified</span>}
+                  {b.stats.license_ok && (b.stats.verified ? <span className="pill bg-[#DDEFD9] text-[#1F4A17]">✓ Licensed &amp; verified by Business Scan</span> : <span className="pill bg-[#FCE7A8] text-[#5A4200]">License not yet verified</span>)}
                   <SponsorBadge tier={b.stats.sponsor_tier} />
                 </div>
                 <h1 className="mt-1 font-display text-3xl font-bold">{b.name}</h1>
@@ -214,14 +214,14 @@ export default async function Profile({ params }: { params: { slug: string } }) 
             <h2 className="mb-2 text-lg font-bold">Hours</h2>
             {hoursTable(b.hours).map((h) => <div key={h.day} className="flex justify-between border-t border-[#EFEDE6] py-1.5 text-sm"><span>{h.day}</span><span>{h.time}</span></div>)}
           </section>
-          <section className="card p-5">
+          {b.stats.license_ok && <section className="card p-5">
             <h2 className="mb-2 text-lg font-bold">Business license</h2>
             {(licenses || []).length === 0 && <p className="text-sm text-muted">No license on file yet.{cat?.state_license ? ` This type of business is licensed by ${cat.state_license}.` : ""}</p>}
             {(licenses || []).map((l, i) => (
               <div key={i} className="border-t border-[#EFEDE6] py-2 text-sm"><div className="font-semibold">{l.issuer}</div><div>License # {l.license_number}</div>
                 <div className={l.status === "verified" ? "font-semibold text-leaf" : "font-semibold text-[#8A5A00]"}>{l.status === "verified" ? "Verified" : l.status === "pending" ? "Being checked" : "Not verified"}</div></div>
             ))}
-          </section>
+          </section>}
           <section className="card p-5 text-sm">
             <h2 className="mb-2 text-lg font-bold">Location &amp; contact</h2>
             {address && <p>{address}</p>}

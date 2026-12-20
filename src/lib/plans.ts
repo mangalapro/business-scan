@@ -26,3 +26,12 @@ export const SCAN_ALLOWANCE: Record<PlanKey, { scans: number; phrases: number; l
   pro: { scans: 4, phrases: 10 },
   premium: { scans: 8, phrases: 25 },
 };
+
+/** $1/month add-ons for Free accounts. Paid plans include both. Each starts with a free trial. */
+export type AddonKey = "logo" | "license";
+export const ADDONS: Record<AddonKey, { name: string; monthly: number; env: string; blurb: string }> = {
+  logo: { name: "Logo display", monthly: 1, env: "STRIPE_PRICE_LOGO_MONTHLY", blurb: "Show your official logo on your profile, in search and on the map." },
+  license: { name: "License display", monthly: 1, env: "STRIPE_PRICE_LICENSE_MONTHLY", blurb: "Show your business license and earn the ✓ Licensed badge once it's verified." },
+};
+export const ADDON_TRIAL_DAYS = 30;
+export const isAddon = (v: unknown): v is AddonKey => v === "logo" || v === "license";

@@ -134,14 +134,23 @@ export async function addPhotoUrls(businessId: string, urls: string[]) {
   revalidatePath("/", "layout");
 }
 
-export async function setLogo(businessId: string, url: string) {
+async function featureOk(sb: Awaited<ReturnType<typeof requireUser>>["sb"], businessId: string, key: "logo_ok" | "license_ok") {
+  const { data } = await sb.rpc("business_features", { ids: [businessId] });
+  const row = (data as { logo_ok: boolean; license_ok: boolean }[] | null)?.[0];
+  return !!row?.[key];
+}
+
+export async function setLogo(businessId: string, url: string): Promise<{ ok: boolean; message: string }> {
   const { sb, user } = await requireUser();
+  if (!(await featureOk(sb, businessId, "logo_ok"))) return { ok: false, message: "Logos need the Logo add-on ($1/mo, 30 days free) or a paid plan." };
   await sb.from("businesses").update({ logo_url: url }).eq("id", businessId).eq("owner_id", user.id);
   revalidatePath("/", "layout");
+  return { ok: true, message: "Logo saved." };
 }
 
 export async function submitLicense(_: Result | null, fd: FormData): Promise<Result> {
   const { sb } = await requireUser();
+  if (!(await featureOk(sb, String(fd.get("business_id")), "license_ok"))) return fail("License display needs the License add-on ($1/mo, 30 days free) or a paid plan.");
   const { error } = await sb.from("business_licenses").insert({
     business_id: String(fd.get("business_id")), issuer: String(fd.get("issuer") || "").slice(0, 120),
     license_number: String(fd.get("license_number") || "").slice(0, 60), document_url: String(fd.get("document_path") || "") || null,

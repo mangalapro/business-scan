@@ -1,13 +1,15 @@
 import Link from "next/link";
 import { getUser } from "@/lib/supabase/server";
 import { getMyBusinesses } from "@/lib/data";
-import { PLANS, type PlanKey } from "@/lib/plans";
+import { PLANS, ADDONS, ADDON_TRIAL_DAYS, type PlanKey } from "@/lib/plans";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Pricing – simple prices for local businesses" };
 
 const FEATURES: [string, string, string, string, string][] = [
   ["Business profile, hours, photos", "✓", "✓", "✓", "✓"],
+  ["Show your logo", "$1/mo add-on", "✓", "✓", "✓"],
+  ["Show your license & ✓ Licensed badge", "$1/mo add-on", "✓", "✓", "✓"],
   ["Posts, deals, events", "✓", "✓", "✓", "✓"],
   ["Reviews, replies & recommendations", "✓", "✓", "✓", "✓"],
   ["Quote requests (leads) & lead inbox", "✓", "✓", "✓", "✓"],
@@ -75,6 +77,14 @@ export default async function Pricing() {
           );
         })}
       </div>
+
+      <section className="mt-8 rounded-2xl border border-gold bg-[#FFFCF2] p-6">
+        <h2 className="text-xl font-bold">Free account add-ons</h2>
+        <p className="mb-3 text-sm text-muted">The Free plan lists your business at no cost. Add only what you need, {ADDON_TRIAL_DAYS} days free, then $1/month each. Cancel any time from your dashboard and billing stops right away.</p>
+        <div className="grid gap-3 sm:grid-cols-2">{Object.values(ADDONS).map((a) => (
+          <div key={a.name} className="rounded-xl bg-white p-4"><div className="flex justify-between"><strong>{a.name}</strong><span className="font-bold">${a.monthly}/mo</span></div><p className="text-sm text-muted">{a.blurb}</p></div>))}</div>
+        <p className="mt-3 text-sm"><Link href="/dashboard" className="font-semibold text-rust underline">Turn them on in your dashboard</Link></p>
+      </section>
 
       <h2 className="mb-3 mt-10 text-2xl font-bold">Compare plans</h2>
       <div className="overflow-x-auto">

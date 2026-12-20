@@ -21,7 +21,7 @@ export function PhotoUploader({ businessId, userId, kind }: { businessId: string
             if (error) return setMsg(error.message);
             urls.push(sb.storage.from("media").getPublicUrl(path).data.publicUrl);
           }
-          if (kind === "logo") await setLogo(businessId, urls[0]); else await addPhotoUrls(businessId, urls);
+          if (kind === "logo") { const r = await setLogo(businessId, urls[0]); if (!r.ok) { setMsg(r.message); return; } } else await addPhotoUrls(businessId, urls);
           setMsg(kind === "logo" ? "Logo saved." : `${urls.length} photo${urls.length === 1 ? "" : "s"} added.`);
         }} />
       {msg && <p role="status" className="mt-1 text-sm font-semibold text-leaf">{msg}</p>}

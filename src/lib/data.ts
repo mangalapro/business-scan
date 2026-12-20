@@ -16,13 +16,24 @@ async function withStats(rows: Business[]): Promise<BizWithStats[]> {
   if (!rows.length) return [];
   const sb = supabaseServer();
   const ids = rows.map((r) => r.id);
-  const [{ data: stats }, cats] = await Promise.all([
+  const [{ data: stats }, cats, feats] = await Promise.all([
     sb.from("business_stats").select("*").in("business_id", ids),
     getCategories(),
+    sb.rpc("business_features", { ids }),
   ]);
   const byId = new Map((stats || []).map((s: Stats) => [s.business_id, s]));
+  const featById = new Map(((feats.data as { business_id: string; logo_ok: boolean; license_ok: boolean }[]) || []).map((f) => [f.business_id, f]));
   const catName = new Map(cats.map((c) => [c.slug, c.name]));
-  return rows.map((b) => ({ ...b, stats: byId.get(b.id) || { business_id: b.id, ...EMPTY }, categoryName: catName.get(b.category_slug) || b.category_slug }));
+  return rows.map((b) => {
+    // Free accounts show a logo or license only with the $1/mo add-on (paid plans include both).
+    const f = featById.get(b.id) || { logo_ok: b.plan !== "free", license_ok: b.plan !== "free" };
+    const st = byId.get(b.id) || { business_id: b.id, ...EMPTY };
+    return {
+      ...b, logo_url: f.logo_ok ? b.logo_url : null,
+      stats: { ...st, verified: st.verified && f.license_ok, logo_ok: f.logo_ok, license_ok: f.license_ok },
+      categoryName: catName.get(b.category_slug) || b.category_slug,
+    };
+  });
 }
 
 export type ListOpts = { category?: string; q?: string; ids?: string[]; state?: string; near?: { lat: number; lng: number; miles: number } };

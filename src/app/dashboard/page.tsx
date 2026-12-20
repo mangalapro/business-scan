@@ -5,6 +5,8 @@ import { supabaseServer, getUser } from "@/lib/supabase/server";
 import { getCategories, getMyBusinesses } from "@/lib/data";
 import { ActionForm } from "@/components/ActionForm";
 import { PhotoUploader, LicenseFile } from "@/components/Uploader";
+import { ConfirmButton } from "@/components/ConfirmButton";
+import { ADDONS, ADDON_TRIAL_DAYS, type AddonKey } from "@/lib/plans";
 import { saveBusiness, addMenuItem, deleteMenuItem, submitLicense, replyReviewForm, setBookingStatus, updateLeadForm } from "@/app/actions";
 import type { BizWithStats } from "@/lib/types";
 import { STATES } from "@/lib/geo";
@@ -68,7 +70,26 @@ function ProfileForm({ b, cats }: { b: BizWithStats | null; cats: { slug: string
   );
 }
 
-export default async function Dashboard({ searchParams }: { searchParams: { b?: string; paid?: string; new?: string } }) {
+type AddonRow = { addon: AddonKey; status: string; current_period_end: string | null; trial_used: boolean };
+const LIVE = ["active", "trialing"];
+
+function AddonLock({ businessId, addon, row }: { businessId: string; addon: AddonKey; row?: AddonRow }) {
+  const a = ADDONS[addon];
+  const trial = !row?.trial_used;
+  return (
+    <div className="rounded-xl border border-dashed border-gold bg-[#FFFCF2] p-4">
+      <p className="font-semibold">🔒 {a.name} is a paid add-on</p>
+      <p className="mb-3 text-sm text-muted">{a.blurb} Free accounts can add it for ${a.monthly}/month{trial ? `, with the first ${ADDON_TRIAL_DAYS} days free` : ""}. Starter, Pro and Premium plans include it. Cancel any time.</p>
+      <form action="/api/stripe/checkout" method="post" className="flex flex-wrap gap-2">
+        <input type="hidden" name="business_id" value={businessId} /><input type="hidden" name="addon" value={addon} />
+        <button className="btn-rust">{trial ? `Start ${ADDON_TRIAL_DAYS}-day free trial` : `Turn on for $${a.monthly}/mo`}</button>
+        <Link href="/pricing" className="btn-light">See plans</Link>
+      </form>
+    </div>
+  );
+}
+
+export default async function Dashboard({ searchParams }: { searchParams: { b?: string; paid?: string; new?: string; addon?: string; canceled?: string } }) {
   const user = await getUser();
   if (!user) redirect("/login?next=/dashboard");
   const [cats, mine] = await Promise.all([getCategories(), getMyBusinesses(user.id)]);
@@ -93,11 +114,15 @@ export default async function Dashboard({ searchParams }: { searchParams: { b?: 
     sb.from("subscriptions").select("*").eq("business_id", b.id).maybeSingle(),
     sb.from("leads").select("*, consent_records(granted_at, consent_version)").eq("business_id", b.id).order("created_at", { ascending: false }).limit(100),
   ]);
+  const { data: addonRows } = await sb.from("business_addons").select("addon,status,current_period_end,trial_used").eq("business_id", b.id);
+  const addons = new Map(((addonRows || []) as AddonRow[]).map((r) => [r.addon, r]));
   const newLeads = (leads || []).filter((l) => l.status === "new").length;
   const cat = cats.find((c) => c.slug === b.category_slug);
 
   return (
     <div className="mx-auto max-w-5xl space-y-6 px-5 py-8">
+      {searchParams.addon && <p role="status" className="rounded-xl bg-[#DDEFD9] p-3 font-semibold text-[#1F4A17]">Your {ADDONS[searchParams.addon as AddonKey]?.name || "add-on"} is on. It can take a minute to show up.</p>}
+      {searchParams.canceled && <p role="status" className={`rounded-xl p-3 font-semibold ${searchParams.canceled === "error" ? "bg-[#FBE3DE] text-[#A3311E]" : "bg-[#DDEFD9] text-[#1F4A17]"}`}>{searchParams.canceled === "error" ? "We couldn't cancel that. Please try again or contact us." : "Canceled. You won't be charged again, and we've emailed you a confirmation."}</p>}
       {searchParams.paid && <p role="status" className="rounded-xl bg-[#DDEFD9] p-3 font-semibold text-[#1F4A17]">Payment received. Your new plan is active within a minute.</p>}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
@@ -149,7 +174,7 @@ export default async function Dashboard({ searchParams }: { searchParams: { b?: 
 
       <section id="photos" className="card space-y-4 p-6">
         <h2 className="text-xl font-bold">Logo &amp; photos</h2>
-        <PhotoUploader businessId={b.id} userId={user.id} kind="logo" />
+        {b.stats.logo_ok ? <PhotoUploader businessId={b.id} userId={user.id} kind="logo" /> : <AddonLock businessId={b.id} addon="logo" row={addons.get("logo")} />}
         <PhotoUploader businessId={b.id} userId={user.id} kind="photos" />
         <p className="text-sm text-muted">{b.photo_urls.length} photos. Real photos of your place, team and work get more calls.</p>
       </section>
@@ -157,6 +182,7 @@ export default async function Dashboard({ searchParams }: { searchParams: { b?: 
       <section id="license" className="card p-6">
         <h2 className="mb-1 text-xl font-bold">Business license</h2>
         <p className="mb-3 text-sm text-muted">Verified businesses get the ✓ Licensed badge. Add your city business license{cat?.state_license ? ` and your ${cat.state_license} license` : ""}.</p>
+        {!b.stats.license_ok ? <AddonLock businessId={b.id} addon="license" row={addons.get("license")} /> : <>
         {(lic || []).map((l) => <p key={l.id} className="border-t border-[#EFEDE6] py-2 text-sm"><strong>{l.issuer}</strong> #{l.license_number} · <span className="capitalize">{l.status}</span></p>)}
         <ActionForm action={submitLicense} submitLabel="Send for verification" resetOnSuccess>
           <input type="hidden" name="business_id" value={b.id} />
@@ -165,7 +191,7 @@ export default async function Dashboard({ searchParams }: { searchParams: { b?: 
             <div><label className="label" htmlFor="l-num">License number</label><input id="l-num" name="license_number" required className="input" /></div>
           </div>
           <div className="mt-3"><LicenseFile userId={user.id} /></div>
-        </ActionForm>
+        </ActionForm></>}
       </section>
 
       <section id="menu" className="card p-6">
@@ -221,8 +247,24 @@ export default async function Dashboard({ searchParams }: { searchParams: { b?: 
         <p className="text-sm">Current plan: <strong className="capitalize">{b.plan}</strong>{sub?.current_period_end ? ` · renews ${new Date(sub.current_period_end).toLocaleDateString("en-US")}` : ""}</p>
         <div className="mt-3 flex flex-wrap gap-2">
           <Link href="/pricing" className="btn-rust">{b.plan === "free" ? "Upgrade" : "See plans"}</Link>
-          {sub && <form action="/api/stripe/portal" method="post"><input type="hidden" name="business_id" value={b.id} /><button className="btn-light">Manage billing / cancel</button></form>}
+          {sub && <form action="/api/stripe/portal" method="post"><input type="hidden" name="business_id" value={b.id} /><button className="btn-light">Billing history &amp; card</button></form>}
+          {sub && LIVE.includes(sub.status) && <form action="/api/stripe/cancel" method="post"><input type="hidden" name="business_id" value={b.id} />
+            <ConfirmButton label="Cancel plan" confirmText={`Cancel your ${b.plan} plan now? You won't be charged again, and your listing stays up for free.`} /></form>}
         </div>
+        <h3 className="mt-5 font-bold">Add-ons</h3>
+        <ul className="mt-1 divide-y divide-[#EFEDE6] text-sm">{(Object.keys(ADDONS) as AddonKey[]).map((k) => {
+          const r = addons.get(k); const live = r && LIVE.includes(r.status);
+          return (
+            <li key={k} className="flex flex-wrap items-center justify-between gap-2 py-2">
+              <span><strong>{ADDONS[k].name}</strong> · ${ADDONS[k].monthly}/mo · {b.plan !== "free" ? "Included in your plan" : live ? (r!.status === "trialing" ? `Free trial until ${r!.current_period_end ? new Date(r!.current_period_end).toLocaleDateString("en-US") : "—"}` : `On · renews ${r!.current_period_end ? new Date(r!.current_period_end).toLocaleDateString("en-US") : ""}`) : "Off"}</span>
+              {b.plan === "free" && (live
+                ? <form action="/api/stripe/cancel" method="post"><input type="hidden" name="business_id" value={b.id} /><input type="hidden" name="addon" value={k} />
+                    <ConfirmButton label="Unsubscribe" confirmText={`Unsubscribe from ${ADDONS[k].name}? It turns off now and you won't be charged again.`} /></form>
+                : <form action="/api/stripe/checkout" method="post"><input type="hidden" name="business_id" value={b.id} /><input type="hidden" name="addon" value={k} />
+                    <button className="btn-light">{r?.trial_used ? `Turn on – $${ADDONS[k].monthly}/mo` : `Try free for ${ADDON_TRIAL_DAYS} days`}</button></form>)}
+            </li>);
+        })}</ul>
+        <p className="mt-2 text-xs text-muted">Canceling stops billing right away and emails you a confirmation.</p>
       </section>
     </div>
   );
