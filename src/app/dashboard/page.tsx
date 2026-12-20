@@ -45,7 +45,7 @@ function ProfileForm({ b, cats }: { b: BizWithStats | null; cats: { slug: string
           <div><label className="label" htmlFor="f-lat">Map latitude (leave empty to place it from your address)</label><input id="f-lat" name="lat" inputMode="decimal" placeholder="33.7701" defaultValue={b?.lat ?? ""} className="input" /></div>
           <div><label className="label" htmlFor="f-lng">Map longitude</label><input id="f-lng" name="lng" inputMode="decimal" placeholder="-118.1937" defaultValue={b?.lng ?? ""} className="input" /></div>
         </div>
-        <div className="sm:col-span-2"><label className="label" htmlFor="f-place">Google Place ID (optional, makes scans exact)</label><input id="f-place" name="google_place_id" defaultValue={b?.google_place_id || ""} className="input" /></div>
+        <div className="sm:col-span-2"><label className="label" htmlFor="f-place">Google Place ID (found automatically from your name and address when you save)</label><input id="f-place" name="google_place_id" defaultValue={b?.google_place_id || ""} className="input" /></div>
         <div><label className="label" htmlFor="f-svc">Services (comma separated)</label><input id="f-svc" name="services" defaultValue={b?.services.join(", ")} className="input" /></div>
         <div><label className="label" htmlFor="f-lang">Languages (comma separated)</label><input id="f-lang" name="languages" defaultValue={b?.languages.join(", ") || "English"} className="input" /></div>
       </div>

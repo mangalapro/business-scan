@@ -9,7 +9,7 @@ import { logActivity } from "@/lib/data";
 import { slugify, siteUrl } from "@/lib/util";
 import { runScan, scanConfigured } from "@/lib/scan";
 import { SCAN_ALLOWANCE, type PlanKey } from "@/lib/plans";
-import { STATES, geocodeAddress } from "@/lib/geo";
+import { STATES, geocodeAddress, findGooglePlace } from "@/lib/geo";
 import { CONSENT_VERSION, consentText } from "@/lib/consent";
 
 type Result = { ok: boolean; message: string };
@@ -84,6 +84,10 @@ export async function saveBusiness(_: Result | null, fd: FormData): Promise<Resu
     if (v.startsWith("https://")) socials[k] = v;
   }
   let lat = fd.get("lat") ? Number(fd.get("lat")) : null, lng = fd.get("lng") ? Number(fd.get("lng")) : null;
+  // Find the business on Google Maps from its name + address, every time it's added or its details are saved.
+  const typedPlace = String(fd.get("google_place_id") || "").trim();
+  const found = await findGooglePlace({ name: p.data.name, street: p.data.street, city: p.data.city, state: p.data.state.toUpperCase(), zip: p.data.zip });
+  if ((lat == null || lng == null) && found?.lat != null && found?.lng != null) { lat = found.lat; lng = found.lng; }
   if (lat == null || lng == null || !Number.isFinite(lat) || !Number.isFinite(lng)) {
     // No map point typed in: place the business from its address (Google key) or ZIP code centre.
     const pt = await geocodeAddress({ street: p.data.street, city: p.data.city, state: p.data.state.toUpperCase(), zip: p.data.zip });
@@ -94,7 +98,7 @@ export async function saveBusiness(_: Result | null, fd: FormData): Promise<Resu
     languages: list(fd.get("languages")).length ? list(fd.get("languages")) : ["English"],
     services: list(fd.get("services")), socials, hours: readHours(fd),
     lat, lng,
-    google_place_id: String(fd.get("google_place_id") || "") || null, updated_at: new Date().toISOString(),
+    google_place_id: found?.placeId || typedPlace || null, updated_at: new Date().toISOString(),
   };
   const id = String(fd.get("id") || "");
   if (id) {
@@ -106,7 +110,8 @@ export async function saveBusiness(_: Result | null, fd: FormData): Promise<Resu
     if (error) return fail(error.message);
   }
   revalidatePath("/", "layout");
-  return ok("Saved. Your profile is live.");
+  return ok(found ? `Saved. Your profile is live and matched on Google Maps: ${found.name}, ${found.address}.`
+    : "Saved. Your profile is live. We couldn't find it on Google Maps yet; check the name and address match your Google listing.");
 }
 
 export async function addMenuItem(_: Result | null, fd: FormData): Promise<Result> {

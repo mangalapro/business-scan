@@ -71,3 +71,27 @@ export async function geocodeAddress(a: { street?: string | null; city: string; 
   return (await googleGeocode(full)) || (a.zip && /^\d{5}$/.test(a.zip) ? zipGeocode(a.zip) : null);
 }
 
+
+export type FoundPlace = { placeId: string; name: string; address: string; lat: number; lng: number };
+
+/**
+ * Finds the business on Google Maps from its name and address and returns its Google Place ID.
+ * Uses Places API (New) Text Search with GOOGLE_MAPS_API_KEY ("Places API (New)" must be enabled on the key).
+ */
+export async function findGooglePlace(b: { name: string; street?: string | null; city: string; state: string; zip?: string | null }): Promise<FoundPlace | null> {
+  const key = process.env.GOOGLE_MAPS_API_KEY;
+  if (!key) return null;
+  const textQuery = [b.name, b.street, b.city, `${b.state} ${b.zip || ""}`.trim()].filter(Boolean).join(", ");
+  try {
+    const r = await fetch("https://places.googleapis.com/v1/places:searchText", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Goog-Api-Key": key, "X-Goog-FieldMask": "places.id,places.displayName,places.formattedAddress,places.location" },
+      body: JSON.stringify({ textQuery, maxResultCount: 1, regionCode: "US" }),
+      cache: "no-store",
+    });
+    if (!r.ok) { console.warn("Place lookup failed", r.status, (await r.text()).slice(0, 200)); return null; }
+    const p = (await r.json())?.places?.[0];
+    if (!p?.id) return null;
+    return { placeId: p.id, name: p.displayName?.text || b.name, address: String(p.formattedAddress || "").replace(/, USA$/, ""), lat: p.location?.latitude, lng: p.location?.longitude };
+  } catch { return null; }
+}
