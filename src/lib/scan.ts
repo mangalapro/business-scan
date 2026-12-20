@@ -35,6 +35,8 @@ async function lookup(keyword: string, lat: number, lng: number): Promise<Item[]
     body: JSON.stringify([{ keyword, location_coordinate: `${lat.toFixed(6)},${lng.toFixed(6)},15z`, language_code: "en", depth: 20 }]),
     cache: "no-store",
   });
+  if (res.status === 401) throw new Error("Ranking scans can't log in to DataForSEO. Check DATAFORSEO_LOGIN (your DataForSEO email) and DATAFORSEO_PASSWORD (the API password from DataForSEO > API Access, not your account password).");
+  if (res.status === 402) throw new Error("The DataForSEO account is out of credit. Add funds in DataForSEO, then scan again.");
   if (!res.ok) throw new Error(`Scan provider error ${res.status}`);
   const json = await res.json();
   return json?.tasks?.[0]?.result?.[0]?.items || [];
