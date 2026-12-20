@@ -35,7 +35,7 @@ export default async function Pricing() {
 
   function Buy({ plan, label, cls }: { plan: string; label: string; cls: string }) {
     if (!user) return <Link href="/login?next=/pricing" className={`${cls} w-full`}>{label}</Link>;
-    if (!mine.length) return <Link href="/dashboard" className={`${cls} w-full`}>List your business first</Link>;
+    if (!mine.length) return <Link href="/dashboard" className={`${cls} w-full`}>Add your business first</Link>;
     return (
       <form action="/api/stripe/checkout" method="post" className="flex flex-col gap-2">
         <input type="hidden" name="plan" value={plan} />
@@ -58,7 +58,7 @@ export default async function Pricing() {
     <div className="mx-auto max-w-[1280px] px-5 pb-16 pt-8">
       <div className="mx-auto mb-7 max-w-[720px] text-center">
         <h1 className="font-display text-4xl font-bold">Simple prices for local businesses</h1>
-        <p className="mt-2 text-lg text-[#4A5560]">List your business free. Upgrade for booking, price menus, chat and ranking scans. Month to month, cancel any time.</p>
+        <p className="mt-2 text-lg text-[#4A5560]">Add your business free. Upgrade for booking, price menus, chat and ranking scans. Month to month, cancel any time.</p>
       </div>
 
       <div className="grid grid-cols-[repeat(auto-fit,minmax(250px,1fr))] gap-5">
@@ -70,7 +70,7 @@ export default async function Pricing() {
               <p className={`text-sm ${dark ? "text-[#C9CED4]" : "text-muted"}`}>{p.tag}</p>
               <p className="my-4"><span className="font-display text-4xl font-bold">${PLANS[p.key].monthly}</span> <span className="text-sm">{p.key === "free" ? "forever" : "/month"}</span></p>
               <ul className="mb-5 list-disc space-y-1 pl-5 text-sm">{p.items.map((i) => <li key={i}>{i}</li>)}</ul>
-              <div className="mt-auto">{p.key === "free" ? <Link href="/dashboard" className="btn-dark w-full">List my business free</Link> : <Buy plan={p.key} label={`Start ${PLANS[p.key].name}`} cls={dark ? "btn bg-gold text-ink" : "btn-dark"} />}</div>
+              <div className="mt-auto">{p.key === "free" ? <Link href="/dashboard" className="btn-dark w-full">Add My Business free</Link> : <Buy plan={p.key} label={`Start ${PLANS[p.key].name}`} cls={dark ? "btn bg-gold text-ink" : "btn-dark"} />}</div>
             </section>
           );
         })}

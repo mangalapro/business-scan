@@ -1,3 +1,4 @@
+import { telHref } from "@/components/ui";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getUser, supabaseServer } from "@/lib/supabase/server";
@@ -31,7 +32,7 @@ export default async function Requests() {
           </div>
           <p className="text-muted">{new Date(r.created_at).toLocaleString("en-US", { timeZone: "America/Los_Angeles", dateStyle: "medium", timeStyle: "short" })}{r.service ? ` · ${r.service}` : ""}</p>
           <p className="my-1 whitespace-pre-line">{r.details}</p>
-          {r.businesses?.phone && <a href={`tel:${r.businesses.phone}`} className="font-semibold underline">Call {r.businesses.phone}</a>}
+          {r.businesses?.phone && <a href={telHref(r.businesses.phone)} className="font-semibold underline">Call {r.businesses.phone}</a>}
           {r.consent_records?.[0] && <details className="mt-2 text-xs text-muted"><summary className="cursor-pointer">What you agreed to</summary><p className="mt-1">{r.consent_records[0].consent_text}</p></details>}
         </article>))}
       </div>

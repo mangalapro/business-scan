@@ -1,4 +1,4 @@
-import { StarIcons } from "@/components/ui";
+import { StarIcons, telHref } from "@/components/ui";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { supabaseServer, getUser } from "@/lib/supabase/server";
@@ -78,7 +78,7 @@ export default async function Dashboard({ searchParams }: { searchParams: { b?: 
   if (!b) {
     return (
       <div className="mx-auto max-w-4xl px-5 py-8">
-        <h1 className="font-display text-3xl font-bold">List your business free</h1>
+        <h1 className="font-display text-3xl font-bold">Add My Business – it&apos;s free</h1>
         <p className="mb-5 text-muted">Takes about 3 minutes. You can add photos, prices and your license right after.</p>
         <section className="card p-6"><ProfileForm b={null} cats={cats} /></section>
       </div>
@@ -128,7 +128,7 @@ export default async function Dashboard({ searchParams }: { searchParams: { b?: 
               <p className="my-1 whitespace-pre-line text-[#33404C]">{l.details}</p>
               <p>
                 Prefers <strong>{l.contact_pref === "phone" ? "a call" : l.contact_pref}</strong>
-                {l.phone && <> · <a href={`tel:${l.phone}`} className="font-semibold underline">{l.phone}</a></>}
+                {l.phone && <> · <a href={telHref(l.phone)} className="font-semibold underline">{l.phone}</a></>}
                 {l.phone && l.contact_pref === "text" && <> · <a href={`sms:${l.phone}`} className="font-semibold underline">Text</a></>}
                 {l.email && <> · <a href={`mailto:${l.email}`} className="font-semibold underline">{l.email}</a></>}
               </p>

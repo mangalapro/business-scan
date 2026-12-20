@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { supabaseServer, getUser } from "@/lib/supabase/server";
 import { getBusinessBySlug, getCategories, listBusinesses, logActivity } from "@/lib/data";
-import { Initials, SponsorBadge, Stars, StarIcons } from "@/components/ui";
+import { Initials, SponsorBadge, Stars, StarIcons, CallButton, telHref } from "@/components/ui";
 import { ActionForm } from "@/components/ActionForm";
 import { QuoteForm } from "@/components/QuoteForm";
 import { CopyLink, RecommendButton, ShareMenu } from "@/components/Interactive";
@@ -20,6 +20,8 @@ export async function generateMetadata({ params }: { params: { slug: string } })
   const desc = `${b.name} in ${b.city}, ${b.state}. ${b.description.slice(0, 120)} See reviews, deals, prices and hours, call or message them on Business Scan.`;
   return { title: `${b.name} – ${b.categoryName} in ${b.city}, ${b.state}`, description: desc, alternates: { canonical: `/biz/${b.slug}` }, openGraph: { title: b.name, description: desc, images: b.photo_urls[0] ? [b.photo_urls[0]] : [] } };
 }
+
+const STAR_WORDS: Record<number, string> = { 5: "Excellent", 4: "Good", 3: "OK", 2: "Poor", 1: "Bad" };
 
 export default async function Profile({ params }: { params: { slug: string } }) {
   const b = await getBusinessBySlug(params.slug);
@@ -46,6 +48,7 @@ export default async function Profile({ params }: { params: { slug: string } }) 
   const address = [b.street, b.city, b.state, b.zip].filter(Boolean).join(", ");
   const dir = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${b.name} ${address}`)}`;
   const isOwner = user?.id === b.owner_id;
+  const myReview = user ? rv.find((r) => r.user_id === user.id) : undefined;
 
   const jsonLd = {
     "@context": "https://schema.org", "@type": "LocalBusiness", name: b.name, url, telephone: b.phone || undefined,
@@ -84,16 +87,16 @@ export default async function Profile({ params }: { params: { slug: string } }) 
                   <SponsorBadge tier={b.stats.sponsor_tier} />
                 </div>
                 <h1 className="mt-1 font-display text-3xl font-bold">{b.name}</h1>
-                <div className="text-[15px]"><Stars value={Number(b.stats.avg_stars)} count={b.stats.review_count} /> <span className="text-muted">· {priceSigns(b.price_level)} · {b.categoryName}</span></div>
+                <div className="text-[15px]"><Stars value={Number(b.stats.avg_stars)} count={b.stats.review_count} /> <span className="text-muted">· {priceSigns(b.price_level)} · {b.categoryName}</span> {!isOwner && <a href="#write-review" className="ml-1 text-sm font-semibold text-rust underline">Write a review</a>}</div>
                 <div className="text-[15px]"><span className={`font-semibold ${o.open ? "text-leaf" : "text-[#A3311E]"}`}>{o.open ? "Open now" : "Closed now"}</span> · {o.today}</div>
               </div>
             </div>
             <div className="mt-4 flex flex-wrap gap-2">
-              {b.phone && <a href={`tel:${b.phone}`} className="btn-rust">Call</a>}
+              {b.phone && <CallButton phone={b.phone} className="btn-rust" />}
               <a href={dir} target="_blank" rel="noopener" className="btn-dark">Directions</a>
               {b.website && <a href={b.website} target="_blank" rel="noopener" className="btn-light">Website</a>}
               {!isOwner && <a href="#quote" className="btn bg-gold text-ink">Get a quote</a>}
-              <Link href={`/messages?b=${b.id}`} className="btn-light">Message</Link>
+              {isOwner ? <Link href="/messages" className="btn-light">💬 My inbox</Link> : <Link href={`/messages?b=${b.id}`} className="btn-light">💬 Message</Link>}
               <RecommendButton businessId={b.id} recommended={!!myRec.data} count={b.stats.rec_count} signedIn={!!user} next={`/biz/${b.slug}`} />
               <Link href={`/compare?ids=${b.id}`} className="btn-light">Compare</Link>
               <ShareMenu url={url} text={b.name} />
@@ -162,16 +165,33 @@ export default async function Profile({ params }: { params: { slug: string } }) 
                 {r.owner_reply && <p className="mt-1 rounded-lg bg-sand p-2 text-sm"><strong>Reply from {b.name}:</strong> {r.owner_reply}</p>}
               </div>
             ))}
-            {!isOwner && (user ? (
-              <ActionForm action={addReview} submitLabel="Post review" className="mt-3 border-t border-line pt-3">
+            <div id="write-review" className="scroll-mt-24">
+            {isOwner ? (
+              <p className="mt-3 rounded-xl bg-sand p-3 text-sm">This is your business, so you can&apos;t review it yourself. Share your review link with customers to collect reviews.</p>
+            ) : user ? (
+              <ActionForm action={addReview} submitLabel={myReview ? "Update my review" : "Post review"} className="mt-3 border-t border-line pt-3">
+                <h3 className="mb-2 text-lg font-bold">{myReview ? "Update your review" : `Rate ${b.name}`}</h3>
                 <input type="hidden" name="business_id" value={b.id} />
-                <fieldset className="mb-2"><legend className="label">Your rating</legend>
-                  <div className="flex gap-3">{[5, 4, 3, 2, 1].map((s) => <label key={s} className="text-sm"><input type="radio" name="stars" value={s} defaultChecked={s === 5} /> {s}★</label>)}</div>
+                <fieldset className="mb-3"><legend className="label">Your rating</legend>
+                  <div className="flex flex-wrap gap-2">{[5, 4, 3, 2, 1].map((s) => (
+                    <label key={s} className="cursor-pointer">
+                      <input type="radio" name="stars" value={s} defaultChecked={s === (myReview?.stars ?? 5)} className="peer sr-only" />
+                      <span className="inline-flex items-center gap-1.5 rounded-full border border-[#D6D3C8] px-3 py-1.5 text-sm font-semibold peer-checked:border-gold peer-checked:bg-[#FFF4CC] peer-focus-visible:ring-2 peer-focus-visible:ring-rust">
+                        <StarIcons value={s} /> {STAR_WORDS[s]}
+                      </span>
+                    </label>))}</div>
                 </fieldset>
                 <label htmlFor="rv-body" className="label">Your review</label>
-                <textarea id="rv-body" name="body" required rows={3} maxLength={2000} className="input" />
+                <textarea id="rv-body" name="body" required rows={3} maxLength={2000} defaultValue={myReview?.body || ""} placeholder="What went well? What could be better?" className="input" />
               </ActionForm>
-            ) : <p className="mt-3 text-sm"><Link href={`/login?next=/biz/${b.slug}`} className="font-semibold text-rust underline">Sign in to write a review</Link></p>)}
+            ) : (
+              <div className="mt-3 rounded-xl border border-dashed border-[#D6D3C8] p-4 text-center">
+                <p className="mb-2 font-semibold">Been to {b.name}? Share your experience.</p>
+                <Link href={`/login?next=${encodeURIComponent(`/biz/${b.slug}#write-review`)}`} className="btn-rust">★ Sign in to write a review</Link>
+                <p className="mt-2 text-xs text-muted">New here? <Link href="/signup" className="underline">Create a free account</Link> – it takes a minute.</p>
+              </div>
+            )}
+            </div>
           </section>
 
           {(posts || []).length > 0 && (
@@ -205,7 +225,7 @@ export default async function Profile({ params }: { params: { slug: string } }) 
           <section className="card p-5 text-sm">
             <h2 className="mb-2 text-lg font-bold">Location &amp; contact</h2>
             {address && <p>{address}</p>}
-            {b.phone && <p><a href={`tel:${b.phone}`} className="font-semibold">{b.phone}</a></p>}
+            {b.phone && <p><a href={telHref(b.phone)} className="font-semibold">{b.phone}</a></p>}
             {b.website && <p><a href={b.website} target="_blank" rel="noopener" className="underline">{b.website.replace(/^https?:\/\//, "")}</a></p>}
             <p className="mt-1">Languages: {b.languages.join(", ")}</p>
             {Object.keys(b.socials || {}).length > 0 && <div className="mt-2 flex flex-wrap gap-1.5">{Object.entries(b.socials).map(([k, v]) => <a key={k} href={v} target="_blank" rel="noopener" className="rounded-full border border-[#D6D3C8] px-2.5 py-1 text-xs font-semibold capitalize">{k}</a>)}</div>}

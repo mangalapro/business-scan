@@ -264,7 +264,7 @@ export async function sendMessage(_: Result | null, fd: FormData): Promise<Resul
     ? { business_id: businessId, customer_id: String(fd.get("customer_id")), from_business: true, body }
     : { business_id: businessId, customer_id: user.id, from_business: false, body };
   const { error } = await sb.from("messages").insert(row);
-  if (error) return fail(error.message);
+  if (error) return fail(asBusiness ? "Only the business owner can reply here." : "Your message didn't send. Please try again.");
   if (!asBusiness) { const c = await categoryOfBusiness(businessId); if (c) await logActivity(user.id, "message", c.category_slug); }
   revalidatePath("/messages");
   return ok("Sent.");

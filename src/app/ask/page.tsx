@@ -2,10 +2,10 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { getCategories, listBusinesses } from "@/lib/data";
 import { getUser, supabaseServer } from "@/lib/supabase/server";
-import { matchBusinesses, sortMatches, sponsoredPicks, understand, SORT_MODES, type SortMode } from "@/lib/ai";
+import { matchBusinesses, pinSponsored, sortMatches, understand, SORT_MODES, type SortMode } from "@/lib/ai";
 import { geocode, type Place } from "@/lib/geo";
 import { fmtMiles, openNow, plural, priceSigns } from "@/lib/util";
-import { Initials, SponsorBadge, Stars, VerifiedBadge } from "@/components/ui";
+import { Initials, SponsorBadge, Stars, VerifiedBadge, CallButton } from "@/components/ui";
 import { QuoteForm } from "@/components/QuoteForm";
 
 export const dynamic = "force-dynamic";
@@ -54,8 +54,9 @@ export default async function Ask({ searchParams }: { searchParams: { q?: string
     (menu || []).forEach((m) => menuByBiz.set(m.business_id, [...(menuByBiz.get(m.business_id) || []), m.name]));
     const sort: SortMode = SORT_MODES.includes(searchParams.sort as SortMode) ? (searchParams.sort as SortMode) : need.sort;
     const matched = matchBusinesses(list, need, menuByBiz);
-    const results = sortMatches(matched, sort).slice(0, 10);
-    const sponsored = sponsoredPicks(matched);
+    const results = pinSponsored(sortMatches(matched, sort)).slice(0, 10);
+    const organicAt = results.findIndex(({ b, missing }) => !(b.stats.sponsor_tier && !missing.length));
+    const firstOrganic = organicAt === -1 ? results.length : organicAt;
     const full = results.filter((r) => need.keywords.length && !r.missing.length);
     const cat = cats.find((c) => c.slug === need.category_slug);
 
@@ -72,23 +73,8 @@ export default async function Ask({ searchParams }: { searchParams: { q?: string
           <h2 className="text-sm font-bold uppercase tracking-wide text-muted">What I looked for</h2>
           {usedAI && need.summary && <p className="mt-1">{need.summary}</p>}
           <div className="mt-2 flex flex-wrap gap-1.5">{chips.length ? chips.map((c) => <span key={c} className="pill bg-sand">{c}</span>) : <span className="text-sm text-muted">All businesses</span>}</div>
-          <p className="mt-3 text-xs text-muted">Matches come only from what each business put on its Business Scan listing. Always confirm details, prices and eligibility with the business. Sponsored businesses appear only in the labeled Sponsored box and never change the ranked results.{sort === "top_rated" ? " Best rated weighs the star average by how many reviews a business has." : ""}</p>
+          <p className="mt-3 text-xs text-muted">Matches come only from what each business put on its Business Scan listing. Always confirm details, prices and eligibility with the business. Sponsored businesses that fit your request are labeled and shown first. Paying never changes ratings or reviews.{sort === "top_rated" ? " Best rated weighs the star average by how many reviews a business has." : ""}</p>
         </section>
-
-        {sponsored.length > 0 && (
-          <section className="mb-5 rounded-2xl border border-[#F1D98A] bg-[#FFF9E6] p-4" aria-label="Sponsored">
-            <div className="mb-2 flex items-center gap-2"><SponsorBadge tier="sponsored" /><span className="text-xs text-muted">Paid placement. Shown separately so it never changes the ranked results below.</span></div>
-            <ul className="grid gap-3 sm:grid-cols-2">{sponsored.map(({ b }) => (
-              <li key={b.id} className="flex gap-3 rounded-xl bg-white p-3">
-                <Initials b={b} size={48} />
-                <div className="min-w-0">
-                  <Link href={`/biz/${b.slug}`} className="font-bold hover:underline">{b.name}</Link>
-                  <div className="text-sm text-muted"><Stars value={Number(b.stats.avg_stars)} count={b.stats.review_count} /></div>
-                  <div className="mt-1.5 flex gap-2">{b.phone && <a href={`tel:${b.phone}`} className="btn-rust">Call</a>}<Link href={`/biz/${b.slug}`} className="btn-light">See profile</Link></div>
-                </div>
-              </li>))}</ul>
-          </section>
-        )}
 
         {results.length > 0 && (
           <div className="mb-3 flex flex-wrap items-center gap-2" role="group" aria-label="Sort results">
@@ -111,12 +97,12 @@ export default async function Ask({ searchParams }: { searchParams: { q?: string
             <ol className="space-y-3">{results.map(({ b, hits, missing }, i) => {
               const o = openNow(b.hours);
               return (
-                <li key={b.id} className="card flex gap-4 p-4">
+                <li key={b.id} className={`card flex gap-4 p-4 ${i < firstOrganic ? "border-gold bg-[#FFFCF2]" : ""}`}>
                   <Initials b={b} size={64} />
                   <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2"><Link href={`/biz/${b.slug}`} className="text-lg font-bold hover:underline">{i + 1}. {b.name}</Link><VerifiedBadge verified={b.stats.verified} />
-                      {i === 0 && sort === "top_rated" && b.stats.review_count > 0 && <span className="pill bg-[#FCE7A8] text-[#5A4200]">🏆 Best rated</span>}
-                      {i === 0 && sort === "most_recommended" && b.stats.rec_count > 0 && <span className="pill bg-[#DDEFD9] text-[#1F4A17]">👍 Most recommended</span>}</div>
+                    <div className="flex flex-wrap items-center gap-2"><Link href={`/biz/${b.slug}`} className="text-lg font-bold hover:underline">{i + 1}. {b.name}</Link><VerifiedBadge verified={b.stats.verified} />{i < firstOrganic && <SponsorBadge tier={b.stats.sponsor_tier} />}
+                      {i === firstOrganic && sort === "top_rated" && b.stats.review_count > 0 && <span className="pill bg-[#FCE7A8] text-[#5A4200]">🏆 Best rated</span>}
+                      {i === firstOrganic && sort === "most_recommended" && b.stats.rec_count > 0 && <span className="pill bg-[#DDEFD9] text-[#1F4A17]">👍 Most recommended</span>}</div>
                     <div className="flex flex-wrap gap-x-2 text-sm text-muted">
                       <Stars value={Number(b.stats.avg_stars)} count={b.stats.review_count} />
                       <span>· {priceSigns(b.price_level)} · {b.categoryName} · {b.city}</span>
@@ -130,9 +116,10 @@ export default async function Ask({ searchParams }: { searchParams: { q?: string
                       {b.stats.rec_count > 0 ? <li className="text-muted">👍 Recommended by {plural(b.stats.rec_count, "neighbor")}</li> : sort === "most_recommended" && <li className="text-muted">No recommendations yet</li>}
                     </ul>
                     <div className="mt-2 flex flex-wrap gap-2">
-                      {b.phone && <a href={`tel:${b.phone}`} className="btn-rust">Call</a>}
+                      {b.phone && <CallButton phone={b.phone} className="btn-rust" />}
                       <Link href={`/biz/${b.slug}`} className="btn-light">See profile</Link>
                       <Link href={`/compare?ids=${b.id}`} className="btn-light">Compare</Link>
+                      <Link href={`/biz/${b.slug}#write-review`} className="btn-light">★ Write a review</Link>
                     </div>
                   </div>
                 </li>);

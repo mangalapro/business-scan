@@ -18,7 +18,7 @@ export async function Header() {
           <label htmlFor="q" className="sr-only">Search</label>
           <input id="q" name="q" placeholder="Search businesses, deals, events" className="input rounded-full bg-sand" />
         </form>
-        <Link href="/dashboard" className="btn-light">List my business</Link>
+        <Link href="/dashboard" className="btn-light">Add My Business</Link>
         <Link href="/pricing" className="btn-rust">Promote</Link>
         {user ? (
           <div className="flex items-center gap-2">

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { supabaseServer, getUser } from "@/lib/supabase/server";
 import { getCategories, listBusinesses, getMyBusinesses } from "@/lib/data";
-import { CategorySelect, SponsorBadge } from "@/components/ui";
+import { CategorySelect, SponsorBadge, CallButton } from "@/components/ui";
 import { ActionForm } from "@/components/ActionForm";
 import { ClaimDeal, ShareMenu } from "@/components/Interactive";
 import { createDeal } from "@/app/actions";
@@ -77,7 +77,7 @@ export default async function Deals({ searchParams }: { searchParams: SP }) {
                     <p className="text-xs text-muted">{d.terms}</p>
                     <div className="mt-auto flex flex-wrap gap-2 pt-1">
                       <ClaimDeal dealId={d.id} code={d.code} bizName={b.name} claimed={claimed} signedIn={!!user} />
-                      {b.phone && <a href={`tel:${b.phone}`} className="btn-light">Call</a>}
+                      {b.phone && <CallButton phone={b.phone} className="btn-light" />}
                       <ShareMenu url={`${siteUrl()}/deals`} text={`${b.name}: ${d.title}`} />
                     </div>
                   </div>

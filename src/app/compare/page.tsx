@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { supabaseServer } from "@/lib/supabase/server";
 import { listBusinesses } from "@/lib/data";
-import { Initials } from "@/components/ui";
+import { Initials, CallButton } from "@/components/ui";
 import { openNow, priceSigns, hoursTable } from "@/lib/util";
 import type { BizWithStats } from "@/lib/types";
 
@@ -92,7 +92,7 @@ export default async function Compare({ searchParams }: { searchParams: { a?: st
               {chosen.map((b, i) => (
                 <td key={i} className="border-l border-t border-[#EFEDE6] p-3">
                   {b && <div className="flex flex-wrap gap-2">
-                    {b.phone && <a href={`tel:${b.phone}`} className="btn-rust">Call</a>}
+                    {b.phone && <CallButton phone={b.phone} className="btn-rust" />}
                     <Link href={`/biz/${b.slug}`} className="btn-dark">See profile</Link>
                   </div>}
                 </td>))}

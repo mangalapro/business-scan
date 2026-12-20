@@ -181,9 +181,12 @@ export function sortMatches(matches: Match[], mode: SortMode): Match[] {
 }
 
 const TIER_RANK: Record<string, number> = { top: 3, featured: 2, boost: 1 };
-/** Paid placements for a separate, labeled "Sponsored" strip. Never mixed into the ranked results. */
-export function sponsoredPicks(matches: Match[], limit = 2): Match[] {
-  return matches.filter((m) => m.b.stats.sponsor_tier && !m.missing.length)
-    .sort((x, y) => (TIER_RANK[y.b.stats.sponsor_tier!] || 0) - (TIER_RANK[x.b.stats.sponsor_tier!] || 0) || weightedRating(y.b) - weightedRating(x.b))
-    .slice(0, limit);
+/**
+ * Moves sponsored businesses that fit the request (they don't miss anything the person asked for)
+ * to the top, Top sponsor first, then Featured, then Boost. The page labels each one "Sponsored".
+ */
+export function pinSponsored(matches: Match[]): Match[] {
+  const fits = (m: Match) => !!m.b.stats.sponsor_tier && !m.missing.length;
+  const pinned = matches.filter(fits).sort((x, y) => (TIER_RANK[y.b.stats.sponsor_tier!] || 0) - (TIER_RANK[x.b.stats.sponsor_tier!] || 0));
+  return [...pinned, ...matches.filter((m) => !fits(m))];
 }

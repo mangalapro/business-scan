@@ -31,9 +31,11 @@ export default async function Explore({ searchParams }: { searchParams: SP }) {
   if (searchParams.top) list = list.filter((b) => b.stats.review_count > 0 && Number(b.stats.avg_stars) >= 4);
   const sort = searchParams.sort || (place ? "near" : "best");
   list = [...list].sort((a, b) =>
-    sort === "reviews" ? b.stats.review_count - a.stats.review_count
+    // Sponsored profiles always come first (Top sponsor, then Featured, then Boost) and carry a Sponsored label.
+    tierRank(b.stats.sponsor_tier) - tierRank(a.stats.sponsor_tier) ||
+    (sort === "reviews" ? b.stats.review_count - a.stats.review_count
       : sort === "near" && place ? (a.miles ?? 999) - (b.miles ?? 999)
-        : tierRank(b.stats.sponsor_tier) - tierRank(a.stats.sponsor_tier) || b.stats.score - a.stats.score);
+        : b.stats.score - a.stats.score));
   const cat = cats.find((c) => c.slug === searchParams.cat);
   const where = place ? `within ${miles} mi of ${place.label}` : "near you";
   const toggle = (k: keyof SP, v: string) => {
@@ -79,12 +81,12 @@ export default async function Explore({ searchParams }: { searchParams: SP }) {
         <div className="flex min-w-0 flex-[999_1_560px] flex-col gap-3.5">
           {list.length === 0 && (
             <div className="card border-dashed p-8 text-center text-muted">
-              No businesses match yet{place ? `. Try a bigger distance` : ""}. <Link href="/dashboard" className="font-semibold text-rust underline">List your business free</Link>.
+              No businesses match yet{place ? `. Try a bigger distance` : ""}. <Link href="/dashboard" className="font-semibold text-rust underline">Add your business free</Link>.
             </div>
           )}
           {list.map((b, i) => <BizCard key={b.id} b={b} num={i + 1} />)}
           {guide && <Link href={guide.href} className="text-sm font-semibold text-rust underline">{guide.label} →</Link>}
-          <p className="text-xs text-muted">Sponsored businesses are labeled. Paying never changes ratings, reviews or the Business Scan score. Distances are straight-line.</p>
+          <p className="text-xs text-muted">Sponsored businesses are labeled and shown first. Paying never changes ratings, reviews or the Business Scan score. Distances are straight-line.</p>
         </div>
         <aside className="pin min-w-0 flex-[1_1_360px]">
           <BizMap pins={pins} center={place} label={`Map of ${cat?.name || "businesses"} ${where}`} />

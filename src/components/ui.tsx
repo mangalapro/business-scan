@@ -21,6 +21,17 @@ export function Stars({ value, count }: { value: number; count: number }) {
   );
 }
 
+/** Turns "(562) 555-0101" into "+15625550101" so phones dial it reliably. */
+export const telHref = (phone: string) => {
+  const d = phone.replace(/[^0-9+]/g, "");
+  return `tel:${d.startsWith("+") ? d : d.length === 10 ? `+1${d}` : d}`;
+};
+
+/** Call button that also shows the number, so people on a computer can see what to dial. */
+export function CallButton({ phone, className = "btn-rust" }: { phone: string; className?: string }) {
+  return <a href={telHref(phone)} className={className} aria-label={`Call ${phone}`}>📞 Call<span className="hidden sm:inline"> {phone}</span></a>;
+}
+
 export function SponsorBadge({ tier }: { tier: string | null }) {
   if (!tier) return null;
   return <span className="pill bg-[#FCE7A8] text-[#5A4200]">Sponsored</span>;
@@ -58,10 +69,11 @@ export function BizCard({ b, num }: { b: BizWithStats; num?: number }) {
         </div>
         <div className="mt-1 text-sm"><span className={`font-semibold ${o.open ? "text-leaf" : "text-[#A3311E]"}`}>{o.open ? "Open now" : "Closed now"}</span> · {o.today}</div>
         <div className="mt-3 flex flex-wrap gap-2">
-          {b.phone && <a href={`tel:${b.phone}`} className="btn-rust">Call</a>}
+          {b.phone && <CallButton phone={b.phone} className="btn-rust" />}
           <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${b.name} ${b.street || ""} ${b.city} ${b.state}`)}`} target="_blank" rel="noopener" className="btn-light">Directions</a>
           <Link href={`/biz/${b.slug}`} className="btn-light">See profile</Link>
           <Link href={`/compare?ids=${b.id}`} className="btn-light">Compare</Link>
+          <Link href={`/biz/${b.slug}#write-review`} className="btn-light">★ Write a review</Link>
         </div>
       </div>
     </article>

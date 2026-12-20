@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { supabaseServer, getUser } from "@/lib/supabase/server";
 import { getCategories, listBusinesses, getMyBusinesses, recommendedFor, tierRank } from "@/lib/data";
-import { CategorySelect, Initials, SponsorBadge, Stars } from "@/components/ui";
+import { CategorySelect, Initials, SponsorBadge, Stars, CallButton } from "@/components/ui";
 import { ActionForm } from "@/components/ActionForm";
 import { Comments, LikeButton, RecommendButton, ShareMenu } from "@/components/Interactive";
 import { createPost } from "@/app/actions";
@@ -57,7 +57,7 @@ export default async function Feed({ searchParams }: { searchParams: { cat?: str
               <p className="mt-3 border-t border-line pt-3 text-sm text-muted">After you post, use <strong className="text-ink">Share</strong> on your post to send it to Facebook, X, LinkedIn, WhatsApp, Pinterest, Reddit or Threads. Nothing is posted to social media automatically.</p>
             </ActionForm>
           ) : (
-            <p className="text-sm text-muted">{user ? <>Add your business to start posting. <Link href="/dashboard" className="font-semibold text-rust underline">List my business</Link></> : <><Link href="/login?next=/feed" className="font-semibold text-rust underline">Sign in</Link> to post for your business.</>}</p>
+            <p className="text-sm text-muted">{user ? <>Add your business to start posting. <Link href="/dashboard" className="font-semibold text-rust underline">Add My Business</Link></> : <><Link href="/login?next=/feed" className="font-semibold text-rust underline">Sign in</Link> to post for your business.</>}</p>
           )}
         </section>
       </div>
@@ -106,7 +106,7 @@ export default async function Feed({ searchParams }: { searchParams: { cat?: str
                   <RecommendButton businessId={b.id} recommended={recSet.has(b.id)} count={b.stats.rec_count} signedIn={!!user} next="/feed" />
                   <Link href={`/biz/${b.slug}#reviews`} className="btn bg-sand">Reviews ({b.stats.review_count})</Link>
                   <Link href={`/messages?b=${b.id}`} className="btn bg-sand">Message</Link>
-                  {b.phone && <a href={`tel:${b.phone}`} className="btn-dark">Call</a>}
+                  {b.phone && <CallButton phone={b.phone} className="btn-dark" />}
                   <ShareMenu url={`${siteUrl()}/biz/${b.slug}`} text={`${b.name}: ${p.title}`} />
                 </div>
               </article>
