@@ -3,14 +3,14 @@ import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { supabaseServer, getUser } from "@/lib/supabase/server";
 import { getBusinessBySlug, getCategories, listBusinesses, logActivity } from "@/lib/data";
-import { Initials, SponsorBadge, Stars } from "@/components/ui";
+import { Initials, SponsorBadge, Stars, StarIcons } from "@/components/ui";
 import { ActionForm } from "@/components/ActionForm";
 import { QuoteForm } from "@/components/QuoteForm";
 import { CopyLink, RecommendButton, ShareMenu } from "@/components/Interactive";
 import { addReview, requestBooking } from "@/app/actions";
 import { SUPPORT_EMAIL } from "@/lib/site";
 import { citySlug, stateSlug } from "@/lib/geo";
-import { hoursTable, openNow, plural, priceSigns, siteUrl, stars } from "@/lib/util";
+import { hoursTable, openNow, plural, priceSigns, siteUrl } from "@/lib/util";
 
 export const dynamic = "force-dynamic";
 
@@ -157,7 +157,7 @@ export default async function Profile({ params }: { params: { slug: string } }) 
             {rv.length === 0 && <p className="text-muted">No reviews yet. Be the first.</p>}
             {rv.map((r) => (
               <div key={r.id} className="border-t border-[#EFEDE6] py-3">
-                <div className="text-sm"><strong>{r.profiles?.display_name || "Neighbor"}</strong> <span className="text-[#8A5A00]">{stars(r.stars)}</span> <span className="text-muted">· {new Date(r.created_at).toLocaleDateString("en-US")}</span></div>
+                <div className="text-sm"><strong>{r.profiles?.display_name || "Neighbor"}</strong> <StarIcons value={r.stars} className="text-[15px]" /> <span className="text-muted">· {new Date(r.created_at).toLocaleDateString("en-US")}</span></div>
                 <p className="text-[#33404C]">{r.body}</p>
                 {r.owner_reply && <p className="mt-1 rounded-lg bg-sand p-2 text-sm"><strong>Reply from {b.name}:</strong> {r.owner_reply}</p>}
               </div>

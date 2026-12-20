@@ -11,12 +11,17 @@ import type { Category } from "./data";
 export type Need = {
   category_slug: string | null; keywords: string[]; near: string | null; radius_miles: number | null;
   open_now: boolean; min_stars: number | null; price_max: number | null; language: string | null; summary: string;
+  sort: SortMode;
 };
+
+export type SortMode = "best_match" | "top_rated" | "most_recommended";
+export const SORT_MODES: SortMode[] = ["best_match", "top_rated", "most_recommended"];
 
 const NeedSchema = z.object({
   category_slug: z.string().nullable(), keywords: z.array(z.string().max(40)).max(8), near: z.string().max(80).nullable(),
   radius_miles: z.number().min(1).max(50).nullable(), open_now: z.boolean(), min_stars: z.number().min(1).max(5).nullable(),
   price_max: z.number().int().min(1).max(3).nullable(), language: z.string().max(30).nullable(), summary: z.string().max(200),
+  sort: z.enum(["best_match", "top_rated", "most_recommended"]),
 });
 
 export const aiConfigured = () => !!process.env.OPENAI_API_KEY;
@@ -25,7 +30,7 @@ async function askOpenAI(text: string, cats: Category[]): Promise<Need | null> {
   const slugs = cats.map((c) => c.slug);
   const schema = {
     type: "object", additionalProperties: false,
-    required: ["category_slug", "keywords", "near", "radius_miles", "open_now", "min_stars", "price_max", "language", "summary"],
+    required: ["category_slug", "keywords", "near", "radius_miles", "open_now", "min_stars", "price_max", "language", "summary", "sort"],
     properties: {
       category_slug: { type: ["string", "null"], enum: [...slugs, null], description: "Best matching business type, or null" },
       keywords: { type: "array", items: { type: "string" }, description: "1-3 word service needs to look for on listings, e.g. 'SR-22', 'DUI', 'brake repair', 'vegan'. No locations, no business types, no filler words." },
@@ -36,6 +41,7 @@ async function askOpenAI(text: string, cats: Category[]): Promise<Need | null> {
       price_max: { type: ["integer", "null"], description: "1 = budget, 2 = moderate, 3 = premium. 'Affordable' or 'cheap' = 2. Null if not mentioned" },
       language: { type: ["string", "null"], description: "Language the business must speak, if asked, e.g. 'Spanish'" },
       summary: { type: "string", description: "One short sentence restating what the person needs, in plain English" },
+      sort: { type: "string", enum: ["best_match", "top_rated", "most_recommended"], description: "top_rated if they ask for the best rated, highest rated, top rated or best reviewed; most_recommended if they ask for the most recommended, most popular or a neighborhood favorite; otherwise best_match" },
     },
   };
   const res = await fetch("https://api.openai.com/v1/chat/completions", {
@@ -86,7 +92,7 @@ const SYNONYMS: Record<string, string[]> = {
   "wedding-party": ["wedding", "party rental", "dj", "caterer", "florist"],
   "arts-photography": ["photographer", "photography", "art class"],
 };
-const STOP = new Set("a an the and or for to of in on at near me my i we need want find looking look someone some any that who which with without can could please best good great top local around within miles mile area help get accepts accept offers offer offering provides provide do does doing has have also like will take takes give gives us our your is are be there here this these those it its from by as just really very am pm driver drivers person people service services company business place shop up preparer provider providers specialist expert professional agent agency speaking".split(" "));
+const STOP = new Set("a an the and or for to of in on at near me my i we need want find looking look someone some any that who which with without can could please best good great top local around within miles mile area help get accepts accept offers offer offering provides provide do does doing has have also like will take takes give gives us our your is are be there here this these those it its from by as just really very am pm driver drivers person people service services company business place shop up preparer provider providers specialist expert professional agent agency speaking rated rating ratings reviewed reviews review recommended recommend recommendation popular favorite favourite highest most sponsored sponsor stars star".split(" "));
 /** Words that name the kind of business rather than a service it offers. */
 const ROLE = new Set("insurance insurer mechanic restaurant food eat salon barber spa doctor dentist clinic lawyer attorney legal plumber electrician handyman contractor construction realtor tutor tutoring school gym vet veterinarian groomer hotel motel bar club market grocery supermarket photographer movers daycare cleaning maid accountant bank cafe".split(" "));
 
@@ -105,6 +111,8 @@ function heuristic(text: string, cats: Category[]): Need {
   const price_max = /\b(cheap|affordable|budget|low[- ]cost|inexpensive)\b/i.test(text) ? 2 : null;
   const language = text.match(/\b(spanish|tagalog|chinese|mandarin|cantonese|vietnamese|korean|khmer|bengali|hindi|arabic|armenian|russian)\b/i)?.[1] || null;
   const min_stars = text.match(/\b([345])\s*(?:\+|stars?|★)/i)?.[1];
+  const sort: SortMode = /\b(most recommended|recommended|most popular|popular|favou?rite|locals love)\b/i.test(text) ? "most_recommended"
+    : /\b(best|top|highest)[- ]?(rated|reviewed|rating|reviews)\b|\b5[- ]?stars?\b|\bbest\b/i.test(text) ? "top_rated" : "best_match";
   const catName = cats.find((c) => c.slug === category_slug)?.name.toLowerCase().split(/[^a-z]+/) || [];
   const skip = new Set([...catName, ...catWords.map((w) => w.split(" ")).filter((ws) => ws.some((w) => ROLE.has(w) || ROLE.has(w.replace(/s$/, "")))).flat(), ...(city || "").toLowerCase().split(/[\s,]+/), zip || "", "cheap", "affordable", "budget", "open", "now", "today", "stars", "star", "rated", (language || "").toLowerCase()]);
   const keywords = Array.from(new Set(text.toLowerCase().match(/[a-z0-9][a-z0-9-]*[a-z0-9]|[a-z0-9]/g) || []))
@@ -113,11 +121,11 @@ function heuristic(text: string, cats: Category[]): Need {
   return {
     category_slug, keywords, near: zip || city || null, radius_miles: miles ? Number(miles) : null, open_now,
     min_stars: min_stars ? Number(min_stars) : null, price_max, language: language ? language[0].toUpperCase() + language.slice(1).toLowerCase() : null,
-    summary: text.trim().slice(0, 200),
+    summary: text.trim().slice(0, 200), sort,
   };
 }
 
-const cachedAI = unstable_cache(async (text: string, catsJson: string) => askOpenAI(text, JSON.parse(catsJson)), ["ai-need-v1"], { revalidate: 86400 });
+const cachedAI = unstable_cache(async (text: string, catsJson: string) => askOpenAI(text, JSON.parse(catsJson)), ["ai-need-v2"], { revalidate: 86400 });
 
 export async function understand(text: string, cats: Category[]): Promise<{ need: Need; usedAI: boolean }> {
   const clean = text.replace(/\s+/g, " ").trim().slice(0, 300);
@@ -159,4 +167,23 @@ export function matchBusinesses(list: BizWithStats[], need: Need, menuByBiz: Map
     if (b.miles != null) score -= b.miles * 0.05;
     return { b, hits, missing, score };
   }).sort((x, y) => y.hits.length - x.hits.length || y.score - x.score);
+}
+
+/** Rating that does not let one 5-star review beat many 4.8s: pulls small counts toward 3.5 stars. */
+export const weightedRating = (b: BizWithStats) => (Number(b.stats.avg_stars) * b.stats.review_count + 3.5 * 3) / (b.stats.review_count + 3);
+
+export function sortMatches(matches: Match[], mode: SortMode): Match[] {
+  if (mode === "best_match") return matches;
+  const metric = mode === "top_rated"
+    ? (m: Match) => (m.b.stats.review_count ? weightedRating(m.b) : 0)
+    : (m: Match) => m.b.stats.rec_count * 10 + m.b.stats.review_count + Number(m.b.stats.avg_stars) / 10;
+  return [...matches].sort((x, y) => y.hits.length - x.hits.length || metric(y) - metric(x) || y.score - x.score);
+}
+
+const TIER_RANK: Record<string, number> = { top: 3, featured: 2, boost: 1 };
+/** Paid placements for a separate, labeled "Sponsored" strip. Never mixed into the ranked results. */
+export function sponsoredPicks(matches: Match[], limit = 2): Match[] {
+  return matches.filter((m) => m.b.stats.sponsor_tier && !m.missing.length)
+    .sort((x, y) => (TIER_RANK[y.b.stats.sponsor_tier!] || 0) - (TIER_RANK[x.b.stats.sponsor_tier!] || 0) || weightedRating(y.b) - weightedRating(x.b))
+    .slice(0, limit);
 }

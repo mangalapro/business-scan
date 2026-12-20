@@ -2,9 +2,23 @@ import Link from "next/link";
 import type { BizWithStats } from "@/lib/types";
 import { fmtMiles, openNow, priceSigns, plural } from "@/lib/util";
 
+export function StarIcons({ value, className = "" }: { value: number; className?: string }) {
+  const pct = Math.max(0, Math.min(100, (value / 5) * 100));
+  return (
+    <span className={`relative inline-block whitespace-nowrap leading-none tracking-[1px] ${className}`} aria-hidden="true">
+      <span className="text-[#DAD6CA]">★★★★★</span>
+      <span className="absolute inset-y-0 left-0 overflow-hidden text-[#E0A21B]" style={{ width: `${pct}%` }}>★★★★★</span>
+    </span>
+  );
+}
+
 export function Stars({ value, count }: { value: number; count: number }) {
-  if (!count) return <span className="text-sm font-semibold text-[#8A5A00]">★ New</span>;
-  return <span className="text-sm font-semibold text-[#8A5A00]">★ {value.toFixed(1)} <span className="font-normal text-muted">({plural(count, "review")})</span></span>;
+  if (!count) return <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#8A5A00]" aria-label="No reviews yet"><StarIcons value={0} /> New</span>;
+  return (
+    <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#8A5A00]" aria-label={`${value.toFixed(1)} out of 5 stars, ${plural(count, "review")}`}>
+      <StarIcons value={value} /> {value.toFixed(1)} <span className="font-normal text-muted">({plural(count, "review")})</span>
+    </span>
+  );
 }
 
 export function SponsorBadge({ tier }: { tier: string | null }) {

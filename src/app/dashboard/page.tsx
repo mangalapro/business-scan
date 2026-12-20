@@ -1,3 +1,4 @@
+import { StarIcons } from "@/components/ui";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { supabaseServer, getUser } from "@/lib/supabase/server";
@@ -189,7 +190,7 @@ export default async function Dashboard({ searchParams }: { searchParams: { b?: 
         {(reviews || []).length === 0 && <p className="text-muted">No reviews yet. Share your review link from your public page.</p>}
         {(reviews || []).map((r) => (
           <div key={r.id} className="border-t border-[#EFEDE6] py-3">
-            <p className="text-sm"><strong>{r.profiles?.display_name || "Neighbor"}</strong> · {r.stars}★</p>
+            <p className="text-sm"><strong>{r.profiles?.display_name || "Neighbor"}</strong> <StarIcons value={r.stars} /></p>
             <p className="text-[#33404C]">{r.body}</p>
             {r.owner_reply ? <p className="mt-1 rounded-lg bg-sand p-2 text-sm"><strong>Your reply:</strong> {r.owner_reply}</p> : (
               <form action={replyReviewForm} className="mt-2 flex gap-2">
