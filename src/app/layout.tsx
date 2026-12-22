@@ -5,6 +5,7 @@ import "./globals.css";
 import { Header } from "@/components/Header";
 import { Footer } from "@/components/Footer";
 import { AutoSubmit } from "@/components/AutoSubmit";
+import { getSettings } from "@/lib/settings";
 import { siteUrl } from "@/lib/util";
 
 
@@ -15,10 +16,12 @@ export const metadata: Metadata = {
   openGraph: { siteName: "Business Scan", type: "website" },
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const settings = await getSettings();
   return (
     <html lang="en">
       <body className="font-sans antialiased">
+        {settings.banner_on && settings.banner_text && <p role="status" className="bg-ink px-5 py-2.5 text-center text-sm font-semibold text-white">{settings.banner_text}</p>}
         <Header />
         <main>{children}</main>
         <Footer />

@@ -10,6 +10,7 @@ import { slugify, siteUrl } from "@/lib/util";
 import { runScan, scanConfigured } from "@/lib/scan";
 import { SCAN_ALLOWANCE, type PlanKey } from "@/lib/plans";
 import { STATES, geocodeAddress, findGooglePlace } from "@/lib/geo";
+import { pausedOr } from "@/lib/settings";
 import { CONSENT_VERSION, consentText } from "@/lib/consent";
 
 type Result = { ok: boolean; message: string };
@@ -172,7 +173,7 @@ export async function createPost(_: Result | null, fd: FormData): Promise<Result
   if (!title) return fail("Write something first.");
   const kind = String(fd.get("kind") || "update");
   const { error } = await sb.from("posts").insert({ business_id: String(fd.get("business_id")), kind, title: title.slice(0, 200), body: String(fd.get("body") || "").slice(0, 2000) });
-  if (error) return fail("Only the owner of this business can post for it.");
+  if (error) return fail(pausedOr(error.message, "Only the owner of this business can post for it."));
   revalidatePath("/feed");
   return ok("Posted to Business Scan. Tap Share on your post to send it to social media.");
 }
@@ -219,7 +220,7 @@ export async function addReview(_: Result | null, fd: FormData): Promise<Result>
   if (!(stars >= 1 && stars <= 5) || !body) return fail("Pick stars and write a few words.");
   const businessId = String(fd.get("business_id"));
   const { error } = await sb.from("reviews").upsert({ business_id: businessId, user_id: user.id, stars, body: body.slice(0, 2000) }, { onConflict: "business_id,user_id" });
-  if (error) return fail("You can't review your own business.");
+  if (error) return fail(pausedOr(error.message, "You can't review your own business."));
   const c = await categoryOfBusiness(businessId); if (c) { await logActivity(user.id, "review", c.category_slug, stars); revalidatePath(`/biz/${c.slug}`); }
   return ok("Thanks! Your review is posted.");
 }
@@ -243,7 +244,7 @@ export async function createDeal(_: Result | null, fd: FormData): Promise<Result
     details: String(fd.get("details") || "").slice(0, 400), code: (String(fd.get("code") || "").trim() || "SHOWTHIS").toUpperCase().slice(0, 20),
     terms: String(fd.get("terms") || "").trim() || "One per customer. Can't be combined with other offers.", ends_at: ends,
   });
-  if (error) return fail("Only the owner of this business can post deals for it.");
+  if (error) return fail(pausedOr(error.message, "Only the owner of this business can post deals for it."));
   revalidatePath("/deals");
   return ok("Your deal is live. Tap Share on it to send it to social media.");
 }
@@ -347,7 +348,7 @@ export async function requestQuotes(_: Result | null, fd: FormData): Promise<Res
       business_id: b.id, customer_id: user.id, name: d.name, phone: d.phone || null, email: d.email || null, zip: d.zip || null,
       service: d.service || "", details: d.details, contact_pref: d.contact_pref, source: d.source,
     }).select("id").single();
-    if (error || !lead) return fail("Your request couldn't be sent. Please try again.");
+    if (error || !lead) return fail(pausedOr(error?.message || "", "Your request couldn't be sent. Please try again."));
     const { error: cErr } = await sb.from("consent_records").insert({
       user_id: user.id, business_id: b.id, lead_id: lead.id, consent_text: text, consent_version: CONSENT_VERSION, user_agent: ua,
     });

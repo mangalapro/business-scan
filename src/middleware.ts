@@ -19,10 +19,11 @@ export async function middleware(request: NextRequest) {
     }
   );
   const { data } = await supabase.auth.getUser();
-  if (!data.user && request.nextUrl.pathname.startsWith("/dashboard")) {
+  if (!data.user && /^\/(dashboard|admin)(\/|$)/.test(request.nextUrl.pathname)) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
-    url.searchParams.set("next", "/dashboard");
+    url.search = "";
+    url.searchParams.set("next", request.nextUrl.pathname);
     return NextResponse.redirect(url);
   }
   return response;

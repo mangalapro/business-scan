@@ -8,7 +8,7 @@ import { ActionForm } from "@/components/ActionForm";
 import { QuoteForm } from "@/components/QuoteForm";
 import { CopyLink, RecommendButton, ShareMenu } from "@/components/Interactive";
 import { addReview, requestBooking } from "@/app/actions";
-import { SUPPORT_EMAIL } from "@/lib/site";
+import { supportEmail } from "@/lib/settings";
 import { citySlug, stateSlug } from "@/lib/geo";
 import { hoursTable, openNow, plural, priceSigns, siteUrl } from "@/lib/util";
 
@@ -236,7 +236,7 @@ export default async function Profile({ params }: { params: { slug: string } }) 
             <p className="text-xs text-muted">From {plural(b.stats.review_count, "review")}, {plural(b.stats.rec_count, "recommendation")} and activity. Never for sale.</p>
             {isOwner && <Link href={`/ranking?biz=${b.id}`} className="btn-dark mt-3 w-full">See how to rank higher</Link>}
           </section>
-          <p className="px-1 text-xs text-muted">Something wrong on this page? <a href={`mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent("Listing problem: " + b.name)}`} className="underline">Report a problem</a></p>
+          <p className="px-1 text-xs text-muted">Something wrong on this page? <a href={`mailto:${await supportEmail()}?subject=${encodeURIComponent("Listing problem: " + b.name)}`} className="underline">Report a problem</a></p>
         </aside>
       </div>
     </div>

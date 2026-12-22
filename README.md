@@ -19,6 +19,7 @@ Built with Next.js 14 (App Router), Supabase (logins, database, file storage) an
 | Pricing | `/pricing` | Free, Starter $29/mo, Pro $79/mo, Premium $199/mo |
 | Business profile | `/biz/[slug]` | Photos, logo, license, hours, prices, booking, reviews, posts, SEO markup |
 | Dashboard | `/dashboard` | Owner: quote requests (status + private notes), profile, hours, socials, logo, photos, license, prices, review replies, bookings, billing |
+| Admin | `/admin` | Admins only: listings (edit, hide, plan, sponsor, owner, delete), license checks, reviews, posts, people, site settings, history of every change |
 | Messages | `/messages` | Customer ↔ business chat |
 | Sign in / up | `/login`, `/signup` | Email and password |
 
@@ -29,15 +30,16 @@ Rules built in:
 - A quote request reaches only the businesses the customer picked, and the exact consent wording is saved with each request (`consent_records`). Businesses can change only the status and their private note.
 - City guide pages with fewer than 3 listings are shown but kept out of Google and the sitemap, so there are no thin pages.
 - Owners can't review or recommend their own business. Only the owner can reply to reviews.
-- Plans can only be changed by the Stripe webhook, never by users. Sponsor labels show only for rows an admin adds to `sponsorships` (paid add-ons were removed).
+- Plans change only through the Stripe webhook, or by an admin for a business with no live subscription. Sponsor labels show only for sponsorships an admin adds.
+- Pause switches and hidden listings are enforced in the database, so they can't be skipped by calling the API directly.
 
 ## Set up (about 1 hour)
 
 ### 1. Supabase (database and logins)
-1. In your Supabase project, open **SQL Editor** and run `supabase/migrations/0001_init.sql`, then the other files in `supabase/migrations` in number order (0002 to 0005), each once. Skip any that already ran.
+1. In your Supabase project, open **SQL Editor** and run `supabase/migrations/0001_init.sql`, then the other files in `supabase/migrations` in number order (0002 to 0006), each once. Skip any that already ran.
 2. **Authentication > URL Configuration**: set Site URL to your domain (for example `https://businessscan.com`) and add `https://YOUR-DOMAIN/auth/callback` to Redirect URLs.
 3. **Project Settings > API**: copy the Project URL, the `anon` key and the `service_role` key for step 3.
-4. To give yourself admin access later: in Table Editor > `profiles`, set `is_admin` to true on your row.
+4. To open the admin area for yourself: sign up on the site, then in Table Editor > `profiles`, set `is_admin` to true on your row. After that you can add other admins at `/admin/users`.
 
 ### 2. Stripe (payments)
 1. **Products**: create three products, each with one **monthly recurring** price, and copy each price ID (`price_...`):
@@ -68,7 +70,7 @@ Allowance: Free 1 scan ever; Starter 1, Pro 4, Premium 8 per 30 days.
 ## Before launch
 - Replace `[YOUR TERMS OF SERVICE]` and `[YOUR PRIVACY POLICY]` (`src/app/terms`, `src/app/privacy`) with text from a lawyer.
 - Set `SUPPORT_EMAIL` and Business Scan's own social links in `src/lib/site.ts`.
-- License checks are manual: review new rows in `business_licenses` and set `status` to `verified` after confirming with the issuing board.
+- License checks are manual: open `/admin/licenses` and verify each one after confirming it with the issuing board.
 - Add your first real businesses (yours first). There is no fake sample data in the real site.
 - Have a lawyer review the quote-request consent wording in `src/lib/consent.ts` (calls and texts to customers fall under the TCPA). Change `CONSENT_VERSION` whenever the wording changes.
 - New quote requests show in the dashboard only; there are no email or text alerts to businesses yet.
