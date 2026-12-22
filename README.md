@@ -34,7 +34,7 @@ Rules built in:
 ## Set up (about 1 hour)
 
 ### 1. Supabase (database and logins)
-1. In your Supabase project, open **SQL Editor** and run `supabase/migrations/0001_init.sql`, then `supabase/migrations/0002_location_leads_ai_plans.sql` (each once, in that order). If 0001 already ran, run only 0002.
+1. In your Supabase project, open **SQL Editor** and run `supabase/migrations/0001_init.sql`, then the other files in `supabase/migrations` in number order (0002 to 0005), each once. Skip any that already ran.
 2. **Authentication > URL Configuration**: set Site URL to your domain (for example `https://businessscan.com`) and add `https://YOUR-DOMAIN/auth/callback` to Redirect URLs.
 3. **Project Settings > API**: copy the Project URL, the `anon` key and the `service_role` key for step 3.
 4. To give yourself admin access later: in Table Editor > `profiles`, set `is_admin` to true on your row.
