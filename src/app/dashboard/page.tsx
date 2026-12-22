@@ -98,7 +98,7 @@ export default async function Dashboard({ searchParams }: { searchParams: { b?: 
 
   if (!b) {
     return (
-      <div className="mx-auto max-w-4xl px-5 py-8">
+      <div key="new" className="mx-auto max-w-4xl px-5 py-8">
         <h1 className="font-display text-3xl font-bold">Add My Business – it&apos;s free</h1>
         <p className="mb-5 text-muted">Takes about 3 minutes. You can add photos, prices and your license right after.</p>
         <section className="card p-6"><ProfileForm b={null} cats={cats} /></section>
@@ -120,7 +120,8 @@ export default async function Dashboard({ searchParams }: { searchParams: { b?: 
   const cat = cats.find((c) => c.slug === b.category_slug);
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6 px-5 py-8">
+    // Keyed by business so switching never leaves the last business's text in the forms.
+    <div key={b.id} className="mx-auto max-w-5xl space-y-6 px-5 py-8">
       {searchParams.addon && <p role="status" className="rounded-xl bg-[#DDEFD9] p-3 font-semibold text-[#1F4A17]">Your {ADDONS[searchParams.addon as AddonKey]?.name || "add-on"} is on. It can take a minute to show up.</p>}
       {searchParams.canceled && <p role="status" className={`rounded-xl p-3 font-semibold ${searchParams.canceled === "error" ? "bg-[#FBE3DE] text-[#A3311E]" : "bg-[#DDEFD9] text-[#1F4A17]"}`}>{searchParams.canceled === "error" ? "We couldn't cancel that. Please try again or contact us." : "Canceled. You won't be charged again, and we've emailed you a confirmation."}</p>}
       {searchParams.paid && <p role="status" className="rounded-xl bg-[#DDEFD9] p-3 font-semibold text-[#1F4A17]">Payment received. Your new plan is active within a minute.</p>}
